@@ -3,7 +3,6 @@ FROM python:3.11-slim
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PORT=8000 \
-    DB_PATH=data/corrupcion.db \
     ACTUALIZACION_AUTOMATICA=1
 
 WORKDIR /app
@@ -14,14 +13,13 @@ COPY corrupcion ./corrupcion
 COPY web ./web
 COPY cli.py .
 
-# Usuario sin privilegios; la base de datos vive en un volumen persistente
-RUN useradd --create-home app && mkdir -p /app/data && chown -R app /app/data
+# Usuario sin privilegios. Los datos viven en PostgreSQL (DATABASE_URL)
+RUN useradd --create-home app
 USER app
-VOLUME ["/app/data"]
 
 EXPOSE 8000
 HEALTHCHECK --interval=60s --timeout=5s \
   CMD python -c "import os,urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ[\"PORT\"]}/api/estado', timeout=4)"
 
-# Un único worker: es el que programa la actualización diaria
-CMD ["sh", "-c", "uvicorn corrupcion.api:app --host 0.0.0.0 --port ${PORT} --workers 1 --proxy-headers --forwarded-allow-ips='*'"]
+# Varios workers o réplicas son seguros: un cerrojo en Postgres hace que solo uno descargue
+CMD ["sh", "-c", "uvicorn corrupcion.api:app --host 0.0.0.0 --port ${PORT} --workers ${WORKERS:-2} --proxy-headers --forwarded-allow-ips='*'"]

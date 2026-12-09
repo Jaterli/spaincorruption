@@ -10,23 +10,24 @@ Por periodo (mes o año):
 """
 from statistics import mean
 
-PERIODO_SQL = {"mes": "substr(fecha, 1, 7)", "anio": "substr(fecha, 1, 4)"}
+PERIODO_SQL = {"mes": "to_char(fecha, 'YYYY-MM')", "anio": "to_char(fecha, 'YYYY')"}
 
 
 def serie(con, granularidad="mes", fuente=None):
     per = PERIODO_SQL[granularidad]
     filtro, args = "", []
     if fuente:
-        filtro, args = "AND fuente = ?", [fuente]
+        filtro, args = "AND fuente = %s", [fuente]
     filas = con.execute(f"""
         WITH h AS (
             SELECT {per} AS periodo, historia, MAX(gravedad) AS g, COUNT(*) AS n
             FROM noticias
-            WHERE relevante = 1 AND gravedad IS NOT NULL {filtro}
+            WHERE relevante AND gravedad IS NOT NULL {filtro}
             GROUP BY periodo, historia
         )
-        SELECT periodo, COUNT(*) AS historias, SUM(n) AS noticias,
-               SUM(g) AS carga, AVG(g) AS gravedad, SUM(g >= 8) AS graves
+        SELECT periodo, COUNT(*)::int AS historias, SUM(n)::int AS noticias,
+               SUM(g)::float8 AS carga, AVG(g)::float8 AS gravedad,
+               (COUNT(*) FILTER (WHERE g >= 8))::int AS graves
         FROM h GROUP BY periodo ORDER BY periodo
     """, args).fetchall()
     datos = [dict(f) for f in filas]
@@ -43,8 +44,8 @@ def cobertura(con, granularidad="mes"):
     per = PERIODO_SQL[granularidad]
     filas = con.execute(f"""
         SELECT {per} AS periodo,
-               AVG(CASE WHEN metrica='volumen' THEN valor END) AS volumen,
-               AVG(CASE WHEN metrica='tono' THEN valor END) AS tono
+               AVG(valor) FILTER (WHERE metrica = 'volumen') AS volumen,
+               AVG(valor) FILTER (WHERE metrica = 'tono') AS tono
         FROM gdelt_serie GROUP BY periodo ORDER BY periodo
     """).fetchall()
     return [{"periodo": f["periodo"],

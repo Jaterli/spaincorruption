@@ -13,7 +13,7 @@ import sys
 from datetime import date
 
 from corrupcion import actualizacion, indice, puntuacion
-from corrupcion.db import conexion, insertar_noticias
+from corrupcion.db import conexion, guardar_serie, insertar_noticias
 from corrupcion.fuentes import gdelt, guardian
 
 
@@ -27,14 +27,13 @@ def cmd_descargar(a):
     with conexion() as con:
         for lote in modulo.descargar(a.desde, a.hasta):
             total += insertar_noticias(con, lote)
-            con.commit()
     print(f"Añadidas {total} noticias nuevas. Ahora ejecuta: python cli.py puntuar")
 
 
 def cmd_serie(a):
     filas = gdelt.serie_temporal(a.desde, a.hasta)
     with conexion() as con:
-        con.executemany("INSERT OR REPLACE INTO gdelt_serie (fecha, metrica, valor) VALUES (?,?,?)", filas)
+        guardar_serie(con, filas)
     print(f"Guardados {len(filas)} puntos de la serie GDELT.")
 
 

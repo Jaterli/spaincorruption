@@ -4,14 +4,27 @@ Calcula un índice histórico de corrupción **a partir de noticias**: descarga 
 
 > Mide la corrupción **que aparece en los medios**, no la corrupción real. Influyen la agenda informativa, los ciclos electorales, lo que tardan los juicios y cuántos medios monitoriza cada fuente en cada año.
 
-## Puesta en marcha
+## Todo con Docker (lo más sencillo)
+
+```bash
+copy .env.example .env             # opcional: claves de Gemini, Groq o The Guardian
+docker compose up -d --build       # Postgres + web en http://localhost:8000
+docker compose logs -f web         # ver cómo avanzan las descargas
+```
+
+La web empieza a descargar datos sola en cuanto arranca.
+
+## Desarrollo en local (Python + Postgres en Docker)
 
 ```powershell
+docker compose up -d db            # solo Postgres, en localhost:5434
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-copy .env.example .env      # opcional: claves de Gemini, Groq o The Guardian
+copy .env.example .env
 ```
+
+La conexión se configura con `DATABASE_URL`, que por defecto es `postgresql://corrupcion:corrupcion@localhost:5434/corrupcion`. El puerto es 5434 para no chocar con otro Postgres en el 5432; se cambia con `POSTGRES_PUERTO_LOCAL`. Las tablas se crean solas la primera vez.
 
 ## Uso
 
@@ -57,9 +70,9 @@ docker compose logs -f             # ver el progreso de las descargas
 
 Requisitos del alojamiento:
 
-- **Disco persistente** montado en `/app/data`, donde vive la base de datos SQLite. Sin él, cada redespliegue empieza de cero.
+- **PostgreSQL** (12 o superior). Puede ser el `db` de `docker-compose.yml` o uno gestionado (Supabase, Neon, RDS, el del propio PaaS). Pasa su cadena de conexión en `DATABASE_URL`; para Supabase/Neon añade `?sslmode=require`. Con el `db` de Compose, cambia `POSTGRES_PASSWORD`.
 - **Que no se duerma.** Los planes gratuitos que apagan la app sin tráfico (p. ej. Render free) paran también la actualización diaria. Sirve un VPS pequeño (Hetzner, DigitalOcean, Oracle Cloud Free) o un PaaS de pago con disco (Fly.io, Railway, Render).
-- **Un único worker.** La imagen ya arranca así; con varios, cada uno lanzaría su propia descarga.
+- **Workers y réplicas:** se pueden tener varios (`WORKERS`, 2 por defecto). Un cerrojo en Postgres (`pg_try_advisory_lock`) hace que solo uno descargue cada vez, también si lanzas `cli.py actualizar` a mano mientras el servidor corre.
 - **HTTPS:** pon delante un proxy inverso (Caddy, Nginx o el del propio PaaS).
 
 Si prefieres no usar el programador interno, deja `ACTUALIZACION_AUTOMATICA=0` y programa `python cli.py actualizar` con cron. Por ejemplo, `0 5 * * * cd /ruta && .venv/bin/python cli.py actualizar`.
@@ -89,7 +102,7 @@ corrupcion/
   indice.py               agregación por mes/año
   actualizacion.py        actualización diaria + relleno progresivo del histórico
   api.py                  API FastAPI + servidor del dashboard
-  db.py                   SQLite (data/corrupcion.db)
+  db.py                   PostgreSQL (psycopg 3 + pool; crea el esquema al arrancar)
 web/                      dashboard (HTML + SVG, sin dependencias)
 ```
 
@@ -104,4 +117,3 @@ web/                      dashboard (HTML + SVG, sin dependencias)
 
 - Datos del CGPJ (repositorio de datos sobre procesos por corrupción) y del BOE, como serie judicial de referencia.
 - Etiquetar el caso (Gürtel, ERE, Koldo…) y el partido o institución con el LLM.
-- Pasar a PostgreSQL/Supabase si se despliega en un servidor.

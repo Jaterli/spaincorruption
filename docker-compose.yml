@@ -1,16 +1,37 @@
 services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: corrupcion
+      POSTGRES_USER: corrupcion
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-corrupcion}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      # Solo accesible desde esta máquina (para desarrollar en local con cli.py).
+      # 5434 para no chocar con otro Postgres que ya use el 5432
+      - "127.0.0.1:${POSTGRES_PUERTO_LOCAL:-5434}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U corrupcion -d corrupcion"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   web:
     build: .
     restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
     ports:
-      - "8000:8000"
+      - "${PUERTO_WEB:-8000}:8000"
     env_file:
       - path: .env
         required: false
     environment:
+      DATABASE_URL: postgresql://corrupcion:${POSTGRES_PASSWORD:-corrupcion}@db:5432/corrupcion
       ACTUALIZACION_AUTOMATICA: "1"
-    volumes:
-      - datos:/app/data
 
 volumes:
-  datos:
+  pgdata:

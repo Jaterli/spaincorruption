@@ -173,11 +173,13 @@ def puntuar_pendientes(con, puntuador=None, limite=None, repuntuar=False, log=pr
         sql += " WHERE relevante IS NULL"
     elif es_llm:
         # Con LLM solo merece la pena repuntuar lo que el filtro local considera relevante
-        sql += " WHERE relevante = 1"
+        sql += " WHERE relevante"
     sql += " ORDER BY fecha DESC"
+    args = []
     if limite:
-        sql += f" LIMIT {int(limite)}"
-    filas = con.execute(sql).fetchall()
+        sql += " LIMIT %s"
+        args.append(int(limite))
+    filas = con.execute(sql, args).fetchall()
 
     hechas = 0
     for fila in filas:
@@ -191,12 +193,10 @@ def puntuar_pendientes(con, puntuador=None, limite=None, repuntuar=False, log=pr
                 log(f"  ! error {nombre} en #{fila['id']}: {e}; uso keywords")
             time.sleep(pausa)
         con.execute(
-            "UPDATE noticias SET relevante=?, gravedad=?, fase=?, motivo=?, puntuador=? WHERE id=?",
-            (int(res["relevante"]), res["gravedad"], res["fase"], res["motivo"], usado, fila["id"]),
+            "UPDATE noticias SET relevante=%s, gravedad=%s, fase=%s, motivo=%s, puntuador=%s WHERE id=%s",
+            (bool(res["relevante"]), res["gravedad"], res["fase"], res["motivo"], usado, fila["id"]),
         )
         hechas += 1
         if hechas % 200 == 0:
-            con.commit()
             log(f"  {hechas}/{len(filas)} puntuadas")
-    con.commit()
     return hechas

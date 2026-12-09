@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import actualizacion, config, indice
 from .config import RAIZ
-from .db import conexion, leer_meta
+from .db import cerrar, conexion, leer_meta
 from .fuentes.gdelt import INICIO_ARCHIVO
 
 WEB = RAIZ / "web"
@@ -21,6 +21,7 @@ async def ciclo_de_vida(app):
         actualizacion.iniciar_programador(parar, log=lambda m: print(m, flush=True))
     yield
     parar.set()
+    cerrar()
 
 
 app = FastAPI(title="Índice de corrupción en España", lifespan=ciclo_de_vida,
@@ -54,16 +55,16 @@ def estado():
 def resumen():
     with conexion() as con:
         f = con.execute("""
-            SELECT COUNT(*) AS total,
-                   SUM(relevante = 1) AS relevantes,
-                   SUM(relevante IS NULL) AS sin_puntuar,
-                   COUNT(DISTINCT CASE WHEN relevante = 1 THEN historia END) AS historias,
+            SELECT COUNT(*)::int AS total,
+                   (COUNT(*) FILTER (WHERE relevante))::int AS relevantes,
+                   (COUNT(*) FILTER (WHERE relevante IS NULL))::int AS sin_puntuar,
+                   (COUNT(DISTINCT historia) FILTER (WHERE relevante))::int AS historias,
                    MIN(fecha) AS desde, MAX(fecha) AS hasta
             FROM noticias""").fetchone()
         fuentes = [dict(r) for r in con.execute(
-            "SELECT fuente, COUNT(*) AS n FROM noticias GROUP BY fuente")]
+            "SELECT fuente, COUNT(*)::int AS n FROM noticias GROUP BY fuente")]
         fases = [dict(r) for r in con.execute("""
-            SELECT fase, COUNT(*) AS n FROM noticias WHERE relevante = 1
+            SELECT fase, COUNT(*)::int AS n FROM noticias WHERE relevante
             GROUP BY fase ORDER BY MIN(gravedad)""")]
         return {**dict(f), "fuentes": fuentes, "fases": fases}
 
@@ -84,15 +85,15 @@ def cobertura(granularidad: str = Query("mes", pattern="^(mes|anio)$")):
 def noticias(periodo: str | None = None, min_gravedad: float = 1, q: str | None = Query(None, max_length=100),
              limite: int = Query(50, ge=1, le=500)):
     sql = ["SELECT titulo, url, fecha, medio, fuente, gravedad, fase, motivo, puntuador",
-           "FROM noticias WHERE relevante = 1 AND gravedad >= ?"]
+           "FROM noticias WHERE relevante AND gravedad >= %s"]
     args: list = [min_gravedad]
     if periodo:
-        sql.append("AND fecha LIKE ?")
+        sql.append("AND to_char(fecha, 'YYYY-MM-DD') LIKE %s")
         args.append(periodo + "%")
     if q:
-        sql.append("AND titulo LIKE ?")
+        sql.append("AND titulo ILIKE %s")
         args.append(f"%{q}%")
-    sql.append("ORDER BY gravedad DESC, fecha DESC LIMIT ?")
+    sql.append("ORDER BY gravedad DESC, fecha DESC LIMIT %s")
     args.append(limite)
     with conexion() as con:
         return [dict(r) for r in con.execute(" ".join(sql), args)]

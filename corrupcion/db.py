@@ -1,27 +1,38 @@
-import sqlite3
+"""Acceso a PostgreSQL (psycopg 3 + pool de conexiones).
+
+Las conexiones van en modo autocommit: cada sentencia se confirma sola. Así la
+actualización diaria, que pasa mucho tiempo esperando a GDELT, nunca deja
+transacciones abiertas. Las inserciones por lotes son una sola sentencia, de modo
+que siguen siendo atómicas.
+"""
+import threading
 from contextlib import contextmanager
 
-from .config import DB_PATH
+from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
+
+from .config import DATABASE_URL
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS noticias (
-    id          INTEGER PRIMARY KEY,
+    id          BIGSERIAL PRIMARY KEY,
     url         TEXT UNIQUE NOT NULL,
     titulo      TEXT NOT NULL,
     resumen     TEXT,
-    fecha       TEXT NOT NULL,          -- YYYY-MM-DD
+    fecha       DATE NOT NULL,
     medio       TEXT,
     idioma      TEXT,
     fuente      TEXT NOT NULL,          -- gdelt | guardian
     historia    TEXT NOT NULL,          -- clave para agrupar el mismo titular en varios medios
-    relevante   INTEGER,                -- 1/0, NULL = sin puntuar
+    relevante   BOOLEAN,                -- NULL = sin puntuar
     gravedad    REAL,                   -- 1..10
     fase        TEXT,
     motivo      TEXT,
     puntuador   TEXT
 );
-CREATE INDEX IF NOT EXISTS ix_noticias_fecha ON noticias(fecha);
-CREATE INDEX IF NOT EXISTS ix_noticias_historia ON noticias(historia);
+CREATE INDEX IF NOT EXISTS ix_noticias_fecha ON noticias (fecha);
+CREATE INDEX IF NOT EXISTS ix_noticias_relevantes ON noticias (fecha, historia) WHERE relevante;
+CREATE INDEX IF NOT EXISTS ix_noticias_pendientes ON noticias (fecha) WHERE relevante IS NULL;
 
 -- Estado de las actualizaciones automáticas (clave/valor)
 CREATE TABLE IF NOT EXISTS meta (
@@ -31,51 +42,99 @@ CREATE TABLE IF NOT EXISTS meta (
 
 -- Serie diaria de GDELT: % de la cobertura monitorizada que trata corrupción y tono medio
 CREATE TABLE IF NOT EXISTS gdelt_serie (
-    fecha    TEXT NOT NULL,
+    fecha    DATE NOT NULL,
     metrica  TEXT NOT NULL,             -- volumen | tono
-    valor    REAL,
+    valor    DOUBLE PRECISION,
     PRIMARY KEY (fecha, metrica)
 );
 """
 
+_pool = None
+_cerrojo = threading.Lock()
 
-def conectar():
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(DB_PATH, timeout=30, check_same_thread=False)
-    con.row_factory = sqlite3.Row
-    # WAL: la web puede leer mientras la actualización diaria escribe
-    con.execute("PRAGMA journal_mode=WAL")
-    con.execute("PRAGMA busy_timeout=30000")
-    con.executescript(ESQUEMA)
-    return con
+
+def _preparar(con):
+    con.autocommit = True
+    con.row_factory = dict_row
+
+
+def pool() -> ConnectionPool:
+    global _pool
+    with _cerrojo:
+        if _pool is None:
+            p = ConnectionPool(DATABASE_URL, min_size=1, max_size=10, configure=_preparar,
+                               open=False, name="corrupcion")
+            p.open(wait=True, timeout=30)
+            try:
+                with p.connection() as con, con.transaction():
+                    # Varios workers arrancan a la vez: crear el esquema de uno en uno
+                    con.execute("SELECT pg_advisory_xact_lock(727000)")
+                    con.execute(ESQUEMA)
+            except Exception:
+                p.close()
+                raise
+            _pool = p
+    return _pool
 
 
 @contextmanager
 def conexion():
-    con = conectar()
-    try:
+    with pool().connection() as con:
         yield con
-        con.commit()
-    finally:
-        con.close()
+
+
+def cerrar():
+    global _pool
+    with _cerrojo:
+        if _pool is not None:
+            _pool.close()
+            _pool = None
 
 
 def insertar_noticias(con, noticias):
     """Inserta noticias nuevas (ignora URLs repetidas). Devuelve cuántas se añadieron."""
-    antes = con.total_changes
-    con.executemany(
-        """INSERT OR IGNORE INTO noticias
-           (url, titulo, resumen, fecha, medio, idioma, fuente, historia)
-           VALUES (:url, :titulo, :resumen, :fecha, :medio, :idioma, :fuente, :historia)""",
-        noticias,
+    if not noticias:
+        return 0
+    cols = ["url", "titulo", "resumen", "fecha", "medio", "idioma", "fuente", "historia"]
+    arrays = [[n[c] for n in noticias] for c in cols]
+    cur = con.execute(
+        """INSERT INTO noticias (url, titulo, resumen, fecha, medio, idioma, fuente, historia)
+           SELECT u, t, r, f::date, m, i, fu, h
+           FROM unnest(%s::text[], %s::text[], %s::text[], %s::text[],
+                       %s::text[], %s::text[], %s::text[], %s::text[])
+                AS x(u, t, r, f, m, i, fu, h)
+           ON CONFLICT (url) DO NOTHING""",
+        arrays,
     )
-    return con.total_changes - antes
+    return cur.rowcount
+
+
+def guardar_serie(con, filas):
+    """filas: [(fecha, metrica, valor), ...]"""
+    # Sin duplicados (fecha, metrica) dentro del lote: Postgres no admite actualizar
+    # la misma fila dos veces en un solo INSERT ... ON CONFLICT
+    unicas = {(f, m): v for f, m, v in filas}
+    if not unicas:
+        return
+    fechas = [f for f, _ in unicas]
+    metricas = [m for _, m in unicas]
+    valores = list(unicas.values())
+    con.execute(
+        """INSERT INTO gdelt_serie (fecha, metrica, valor)
+           SELECT f::date, m, v FROM unnest(%s::text[], %s::text[], %s::float8[]) AS x(f, m, v)
+           ON CONFLICT (fecha, metrica) DO UPDATE SET valor = EXCLUDED.valor""",
+        [fechas, metricas, valores],
+    )
 
 
 def leer_meta(con, clave, defecto=None):
-    fila = con.execute("SELECT valor FROM meta WHERE clave = ?", (clave,)).fetchone()
+    fila = con.execute("SELECT valor FROM meta WHERE clave = %s", (clave,)).fetchone()
     return fila["valor"] if fila else defecto
 
 
 def guardar_meta(con, clave, valor):
-    con.execute("INSERT OR REPLACE INTO meta (clave, valor) VALUES (?, ?)", (clave, str(valor)))
+    con.execute(
+        """INSERT INTO meta (clave, valor) VALUES (%s, %s)
+           ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor""",
+        (clave, str(valor)),
+    )

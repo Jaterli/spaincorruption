@@ -17,7 +17,7 @@ import traceback
 from datetime import date, datetime, timedelta, timezone
 
 from . import config, puntuacion
-from .db import conexion, guardar_meta, insertar_noticias, leer_meta
+from .db import conexion, guardar_meta, guardar_serie, insertar_noticias, leer_meta
 from .fuentes import gdelt, guardian
 
 DIAS_RECIENTES = 3            # se vuelven a pedir por si GDELT indexa con retraso
@@ -32,83 +32,93 @@ def _descargar(con, modulo, desde, hasta, log):
     n = 0
     for lote in modulo.descargar(desde, hasta, log=log):
         n += insertar_noticias(con, lote)
-        con.commit()
     return n
 
 
+LLAVE_CERROJO = 727_001  # pg advisory lock: una sola actualización en todo el sistema
+
+
 def actualizar(log=print):
+    """Ejecuta una actualización completa. Devuelve un resumen, o None si no se pudo."""
     if not _cerrojo.acquire(blocking=False):
-        log("Ya hay una actualización en curso.")
+        log("Ya hay una actualización en curso en este proceso.")
         return None
-    inicio = time.time()
-    resumen = {"nuevas": 0, "puntuadas": 0, "errores": []}
     try:
         with conexion() as con:
-            guardar_meta(con, "estado", "actualizando")
-            guardar_meta(con, "inicio_ultima", _ahora())
-            con.commit()
-
-            hoy = date.today()
-            recientes_desde = hoy - timedelta(days=DIAS_RECIENTES)
-
-            # 1. Noticias recientes
-            log(f"Noticias recientes ({recientes_desde} → {hoy})")
+            # Cerrojo en Postgres: evita que el servidor, otra réplica o la CLI
+            # descarguen a la vez
+            if not con.execute("SELECT pg_try_advisory_lock(%s) AS ok", (LLAVE_CERROJO,)).fetchone()["ok"]:
+                log("Otra actualización está en curso (cerrojo en la base de datos).")
+                return None
             try:
-                resumen["nuevas"] += _descargar(con, gdelt, recientes_desde, hoy, log)
-            except Exception as e:
-                resumen["errores"].append(f"GDELT recientes: {e}")
-            if config.get("GUARDIAN_API_KEY"):
-                try:
-                    resumen["nuevas"] += _descargar(con, guardian, recientes_desde, hoy, log)
-                except (Exception, SystemExit) as e:
-                    resumen["errores"].append(f"Guardian: {e}")
-
-            # 2. Relleno progresivo del histórico (hacia atrás)
-            relleno = date.fromisoformat(leer_meta(con, "relleno_hasta", recientes_desde.isoformat()))
-            dias = int(config.get("RELLENO_DIAS_POR_EJECUCION", 365))
-            if relleno > gdelt.INICIO_ARCHIVO:
-                desde = max(gdelt.INICIO_ARCHIVO, relleno - timedelta(days=dias))
-                hasta = relleno - timedelta(days=1)
-                log(f"Histórico ({desde} → {hasta})")
-                # Semana a semana hacia atrás, guardando el avance para poder reanudar
-                cursor = hasta
-                try:
-                    while cursor >= desde:
-                        a = max(desde, cursor - timedelta(days=6))
-                        resumen["nuevas"] += _descargar(con, gdelt, a, cursor, log)
-                        guardar_meta(con, "relleno_hasta", a.isoformat())
-                        con.commit()
-                        cursor = a - timedelta(days=1)
-                except Exception as e:
-                    resumen["errores"].append(f"GDELT histórico: {e}")
-
-            # 3. Serie de cobertura y tono (todo el periodo; son pocas peticiones)
-            try:
-                filas = gdelt.serie_temporal(gdelt.INICIO_ARCHIVO, hoy, log=log)
-                con.executemany(
-                    "INSERT OR REPLACE INTO gdelt_serie (fecha, metrica, valor) VALUES (?,?,?)", filas)
-                con.commit()
-            except Exception as e:
-                resumen["errores"].append(f"GDELT serie: {e}")
-
-            # 4. Puntuación
-            resumen["puntuadas"] = puntuacion.puntuar_pendientes(con, log=log)
-
-            resumen["segundos"] = round(time.time() - inicio)
-            guardar_meta(con, "estado", "error parcial" if resumen["errores"] else "ok")
-            guardar_meta(con, "ultima_actualizacion", _ahora())
-            guardar_meta(con, "ultimo_resumen",
-                         f"{resumen['nuevas']} noticias nuevas, {resumen['puntuadas']} puntuadas"
-                         + (f"; errores: {' | '.join(resumen['errores'])}" if resumen["errores"] else ""))
-        log(f"Actualización terminada en {resumen['segundos']} s: {resumen}")
-        return resumen
-    except Exception:
-        log("Error en la actualización:\n" + traceback.format_exc())
-        with conexion() as con:
-            guardar_meta(con, "estado", "error")
-        return None
+                return _actualizar(con, log)
+            except Exception:
+                log("Error en la actualización:\n" + traceback.format_exc())
+                guardar_meta(con, "estado", "error")
+                return None
+            finally:
+                con.execute("SELECT pg_advisory_unlock(%s)", (LLAVE_CERROJO,))
     finally:
         _cerrojo.release()
+
+
+def _actualizar(con, log):
+    inicio = time.time()
+    resumen = {"nuevas": 0, "puntuadas": 0, "errores": []}
+    guardar_meta(con, "estado", "actualizando")
+    guardar_meta(con, "inicio_ultima", _ahora())
+
+    hoy = date.today()
+    recientes_desde = hoy - timedelta(days=DIAS_RECIENTES)
+
+    # 1. Noticias recientes
+    log(f"Noticias recientes ({recientes_desde} → {hoy})")
+    try:
+        resumen["nuevas"] += _descargar(con, gdelt, recientes_desde, hoy, log)
+    except Exception as e:
+        resumen["errores"].append(f"GDELT recientes: {e}")
+    if config.get("GUARDIAN_API_KEY"):
+        try:
+            resumen["nuevas"] += _descargar(con, guardian, recientes_desde, hoy, log)
+        except (Exception, SystemExit) as e:
+            resumen["errores"].append(f"Guardian: {e}")
+
+    # 2. Relleno progresivo del histórico (hacia atrás)
+    relleno = date.fromisoformat(leer_meta(con, "relleno_hasta", recientes_desde.isoformat()))
+    dias = int(config.get("RELLENO_DIAS_POR_EJECUCION", 365))
+    if relleno > gdelt.INICIO_ARCHIVO:
+        desde = max(gdelt.INICIO_ARCHIVO, relleno - timedelta(days=dias))
+        hasta = relleno - timedelta(days=1)
+        log(f"Histórico ({desde} → {hasta})")
+        # Semana a semana hacia atrás, guardando el avance para poder reanudar
+        cursor = hasta
+        try:
+            while cursor >= desde:
+                a = max(desde, cursor - timedelta(days=6))
+                resumen["nuevas"] += _descargar(con, gdelt, a, cursor, log)
+                guardar_meta(con, "relleno_hasta", a.isoformat())
+                cursor = a - timedelta(days=1)
+        except Exception as e:
+            resumen["errores"].append(f"GDELT histórico: {e}")
+
+    # 3. Serie de cobertura y tono (todo el periodo; son pocas peticiones)
+    try:
+        filas = gdelt.serie_temporal(gdelt.INICIO_ARCHIVO, hoy, log=log)
+        guardar_serie(con, filas)
+    except Exception as e:
+        resumen["errores"].append(f"GDELT serie: {e}")
+
+    # 4. Puntuación
+    resumen["puntuadas"] = puntuacion.puntuar_pendientes(con, log=log)
+
+    resumen["segundos"] = round(time.time() - inicio)
+    guardar_meta(con, "estado", "error parcial" if resumen["errores"] else "ok")
+    guardar_meta(con, "ultima_actualizacion", _ahora())
+    guardar_meta(con, "ultimo_resumen",
+                 f"{resumen['nuevas']} noticias nuevas, {resumen['puntuadas']} puntuadas"
+                 + (f"; errores: {' | '.join(resumen['errores'])}" if resumen["errores"] else ""))
+    log(f"Actualización terminada en {resumen['segundos']} s: {resumen}")
+    return resumen
 
 
 # ---------------- Programador diario dentro del servidor ----------------

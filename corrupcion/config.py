@@ -25,4 +25,4 @@ def get(nombre, defecto=None):
     return v if v not in (None, "") else defecto
 
 
-DB_PATH = RAIZ / get("DB_PATH", "data/corrupcion.db")
+DATABASE_URL = get("DATABASE_URL", "postgresql://corrupcion:corrupcion@localhost:5434/corrupcion")

@@ -41,10 +41,10 @@ def _get(params, intentos=6):
                 try:
                     return r.json()
                 except ValueError:
-                    # GDELT responde texto plano cuando no hay resultados o por límite de uso
-                    if not r.text.strip() or "no results" in r.text.lower():
-                        return {}
-                    err = r.text.strip()[:200]
+                    # Texto plano: aviso de límite de uso, error de consulta o respuesta vacía.
+                    # Se reintenta: dar por buena una respuesta vacía haría que el relleno
+                    # del histórico se saltara esa semana para siempre.
+                    err = r.text.strip()[:200] or "respuesta vacía"
             else:
                 err = f"HTTP {r.status_code}: {r.text[:200]}"
         # 429: GDELT bloquea temporalmente la IP; esperar cada vez más (30 s, 60 s, 90 s...)
