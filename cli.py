@@ -3,6 +3,8 @@
   python cli.py descargar --fuente gdelt --desde 2023-01-01 --hasta 2023-12-31
   python cli.py descargar --fuente guardian --desde 2010-01-01
   python cli.py serie --desde 2017-01-01          # % de cobertura y tono (GDELT)
+  python cli.py rss                               # titulares de hoy de los medios españoles
+  python cli.py anuales                           # CGPJ, IPC y Banco Mundial
   python cli.py puntuar [--puntuador gemini] [--limite 500] [--repuntuar]
   python cli.py indice [--granularidad anio]
   python cli.py actualizar                         # lo mismo que hace el servidor cada día
@@ -54,6 +56,16 @@ def cmd_indice(a):
         print(f"{d['periodo']:<9}{d['indice']:>8}{d['historias']:>7}{d['gravedad']:>7}{d['graves']:>8}")
 
 
+def cmd_rss(a):
+    actualizacion.actualizar_rss()
+
+
+def cmd_anuales(a):
+    with conexion() as con:
+        errores = actualizacion.actualizar_series_anuales(con)
+    print("Hecho." if not errores else "Errores: " + " | ".join(errores))
+
+
 def cmd_actualizar(a):
     actualizacion.actualizar()
 
@@ -90,6 +102,9 @@ def main():
     i = sub.add_parser("indice", help="muestra el índice en la terminal")
     i.add_argument("--granularidad", choices=["mes", "anio"], default="mes")
     i.set_defaults(f=cmd_indice)
+
+    sub.add_parser("rss", help="lee los RSS de los medios españoles y puntúa").set_defaults(f=cmd_rss)
+    sub.add_parser("anuales", help="descarga CGPJ, IPC y Banco Mundial").set_defaults(f=cmd_anuales)
 
     ac = sub.add_parser("actualizar", help="descarga lo nuevo, completa histórico y puntúa")
     ac.set_defaults(f=cmd_actualizar)

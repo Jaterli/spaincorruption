@@ -81,6 +81,12 @@ def cobertura(granularidad: str = Query("mes", pattern="^(mes|anio)$")):
         return indice.cobertura(con, granularidad)
 
 
+@app.get("/api/contraste")
+def contraste(fuente: str | None = None):
+    with conexion() as con:
+        return indice.contraste(con, fuente)
+
+
 @app.get("/api/noticias")
 def noticias(periodo: str | None = None, min_gravedad: float = 1, q: str | None = Query(None, max_length=100),
              limite: int = Query(50, ge=1, le=500)):

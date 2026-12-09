@@ -26,12 +26,17 @@ from .texto import normalizar
 TERMINOS_CORRUPCION = [
     r"corrupc", r"corrupt", r"malversa", r"cohecho", r"soborn", r"prevarica",
     r"trafico de influencias", r"blanqueo", r"mordida", r"comision(es)? ilegal",
-    r"financiacion ilegal", r"caja b", r"desvio de fondos", r"fraude", r"amanyo",
+    r"financiacion ilegal", r"caja b", r"desvio de fondos", r"amanyo", r"amano",
+    # "fraude" a secas es demasiado amplio (fraude electoral, estafas...): solo con dinero público
+    r"fraude (en|de|con) (las |los )?(subvencion|ayudas|contrat|fondos|licitacion|la administracion)",
     r"apropiacion indebida", r"bribe", r"bribery", r"embezzl", r"kickback",
     r"money laundering", r"graft", r"influence peddling", r"slush fund",
-    r"enchufism", r"nepotism", r"puerta giratoria", r"adjudicacion", r"contratos? amanad",
-    r"trama", r"uco\b", r"anticorrupcion",
+    r"enchufism", r"nepotism", r"puerta giratoria", r"contratos? amanad",
+    r"anticorrupcion",
 ]
+# Solo se mira el titular y el arranque del resumen: hay medios que meten el artículo
+# entero en el RSS, y una mención de pasada en el párrafo 20 no hace relevante la noticia
+MAX_RESUMEN = 300
 # Ruido frecuente: "corrupción de menores", deporte, etc.
 TERMINOS_RUIDO = [r"corrupcion de menores", r"datos corruptos", r"archivo corrupto"]
 
@@ -66,7 +71,7 @@ def _encuentra(patrones, texto):
 
 
 def puntuar_keywords(titulo: str, resumen: str = "") -> dict:
-    t = normalizar(f"{titulo} {resumen or ''}")
+    t = normalizar(f"{titulo} {(resumen or '')[:MAX_RESUMEN]}")
     if _encuentra(TERMINOS_RUIDO, t) or not _encuentra(TERMINOS_CORRUPCION, t):
         return {"relevante": False, "gravedad": None, "fase": None, "motivo": "sin términos de corrupción"}
 
@@ -161,21 +166,26 @@ def puntuar_groq(titulo, resumen=""):
 PUNTUADORES = {"keywords": puntuar_keywords, "gemini": puntuar_gemini, "groq": puntuar_groq}
 
 
-def puntuar_pendientes(con, puntuador=None, limite=None, repuntuar=False, log=print):
+def puntuar_pendientes(con, puntuador=None, limite=None, repuntuar=False, fuente=None, log=print):
     """Puntúa las noticias aún sin puntuar (o todas con repuntuar=True)."""
     nombre = puntuador or config.get("SCORER", "keywords")
     funcion = PUNTUADORES[nombre]
     es_llm = nombre != "keywords"
     pausa = float(config.get("LLM_PAUSA", 4))
 
-    sql = "SELECT id, titulo, resumen FROM noticias"
+    condiciones, args = [], []
     if not repuntuar:
-        sql += " WHERE relevante IS NULL"
+        condiciones.append("relevante IS NULL")
     elif es_llm:
         # Con LLM solo merece la pena repuntuar lo que el filtro local considera relevante
-        sql += " WHERE relevante"
+        condiciones.append("relevante")
+    if fuente:
+        condiciones.append("fuente = %s")
+        args.append(fuente)
+    sql = "SELECT id, titulo, resumen FROM noticias"
+    if condiciones:
+        sql += " WHERE " + " AND ".join(condiciones)
     sql += " ORDER BY fecha DESC"
-    args = []
     if limite:
         sql += " LIMIT %s"
         args.append(int(limite))

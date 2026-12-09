@@ -2,3 +2,5 @@ fastapi>=0.110
 uvicorn>=0.29
 requests>=2.31
 psycopg[binary,pool]>=3.2
+feedparser>=6.0
+openpyxl>=3.1

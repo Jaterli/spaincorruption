@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS noticias (
     fecha       DATE NOT NULL,
     medio       TEXT,
     idioma      TEXT,
-    fuente      TEXT NOT NULL,          -- gdelt | guardian
+    fuente      TEXT NOT NULL,          -- gdelt | rss | guardian
     historia    TEXT NOT NULL,          -- clave para agrupar el mismo titular en varios medios
     relevante   BOOLEAN,                -- NULL = sin puntuar
     gravedad    REAL,                   -- 1..10
@@ -38,6 +38,16 @@ CREATE INDEX IF NOT EXISTS ix_noticias_pendientes ON noticias (fecha) WHERE rele
 CREATE TABLE IF NOT EXISTS meta (
     clave TEXT PRIMARY KEY,
     valor TEXT
+);
+
+-- Series anuales externas para contrastar el índice de noticias:
+--   cgpj: procesados, condenas, absoluciones · ipc: ipc · bancomundial: wgi
+CREATE TABLE IF NOT EXISTS series_anuales (
+    fuente   TEXT NOT NULL,
+    metrica  TEXT NOT NULL,
+    anio     INTEGER NOT NULL,
+    valor    DOUBLE PRECISION,
+    PRIMARY KEY (fuente, metrica, anio)
 );
 
 -- Serie diaria de GDELT: % de la cobertura monitorizada que trata corrupción y tono medio
@@ -138,3 +148,17 @@ def guardar_meta(con, clave, valor):
            ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor""",
         (clave, str(valor)),
     )
+
+
+def guardar_anuales(con, fuente, filas):
+    """filas: [(anio, metrica, valor), ...]"""
+    unicas = {(int(a), m): v for a, m, v in filas}
+    if not unicas:
+        return 0
+    con.execute(
+        """INSERT INTO series_anuales (fuente, metrica, anio, valor)
+           SELECT %s, m, a, v FROM unnest(%s::text[], %s::int[], %s::float8[]) AS x(m, a, v)
+           ON CONFLICT (fuente, metrica, anio) DO UPDATE SET valor = EXCLUDED.valor""",
+        [fuente, [m for _, m in unicas], [a for a, _ in unicas], list(unicas.values())],
+    )
+    return len(unicas)

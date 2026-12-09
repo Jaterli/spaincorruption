@@ -1,6 +1,23 @@
 # Índice de corrupción en España
 
-Calcula un índice histórico de corrupción **a partir de noticias**: descarga titulares, descarta el ruido, puntúa la gravedad de cada caso del 1 al 10 y lo agrega por meses o años. Incluye un dashboard web.
+Calcula un índice histórico de corrupción **a partir de noticias**: descarga titulares, descarta el ruido, puntúa la gravedad de cada caso del 1 al 10 y lo agrega por meses o años. Lo compara con datos oficiales (procesos judiciales del CGPJ) e índices internacionales (Transparency International, Banco Mundial). Incluye un dashboard web.
+
+## Fuentes de datos
+
+| Fuente | Qué aporta | Frecuencia | Desde |
+|---|---|---|---|
+| [GDELT DOC API](https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/) | Titulares de medios españoles en español, y % de cobertura y tono | Diaria | 2017 |
+| RSS de 10 medios (El País, elDiario.es, El Mundo, ABC, La Vanguardia, El Confidencial, Europa Press, 20minutos, infoLibre, El Español) | Titulares y arranque del resumen | Cada hora | Desde que la app empieza a leerlos (los RSS no tienen histórico) |
+| [The Guardian](https://open-platform.theguardian.com/) (opcional, con clave) | Noticias en inglés sobre España | Diaria | 1999 |
+| [CGPJ, repositorio de procesos por corrupción](https://www.poderjudicial.es/cgpj/es/Temas/Transparencia/Repositorio-de-datos-sobre-procesos-por-corrupcion/) | Personas procesadas, sentencias condenatorias y absolutorias (Excel anual) | Semanal (el CGPJ publica cada año) | 2017 |
+| [Índice de Percepción de la Corrupción](https://ourworldindata.org/grapher/corruption-perceptions-index) (Transparency International, vía Our World in Data) | Puntuación 0–100 de España | Semanal | 2012 |
+| [Control de la Corrupción, Banco Mundial](https://data.worldbank.org/indicator/GOV_WGI_CC_SC) (CC BY 4.0) | Puntuación 0–100 de España | Semanal | 1996 |
+
+Las cifras de procesados del CGPJ coinciden con las notas de prensa oficiales: 256 en 2023, 146 en 2024 y 127 en 2025. El CGPJ no publica informe anual de 2015 ni de 2016.
+
+**Descartadas por ahora:**
+- **Barómetro del CIS** («la corrupción y el fraude» como problema principal). Solo hay tablas descargables (PDF) de 2013 a 2019, y la de 2018 usa otra medida. Una serie fiable exigiría procesar cada barómetro uno a uno.
+- **RSS de RTVE** (abandonado en 2022), **Público** (404), **El Periódico** (406) y **La Razón** (503).
 
 > Mide la corrupción **que aparece en los medios**, no la corrupción real. Influyen la agenda informativa, los ciclos electorales, lo que tardan los juicios y cuántos medios monitoriza cada fuente en cada año.
 
@@ -43,6 +60,12 @@ python cli.py puntuar
 python cli.py puntuar --puntuador gemini --limite 300     # o groq
 python cli.py puntuar --puntuador gemini --repuntuar      # repuntuar las ya relevantes con IA
 
+# Titulares de hoy de los RSS (el servidor lo hace cada hora)
+python cli.py rss
+
+# Series de contraste: CGPJ, IPC y Banco Mundial (el servidor lo hace cada semana)
+python cli.py anuales
+
 # Todo lo anterior de una vez (lo mismo que hace el servidor cada día)
 python cli.py actualizar
 
@@ -59,7 +82,8 @@ La imagen Docker arranca la web con `ACTUALIZACION_AUTOMATICA=1`. Ese proceso:
 
 - **Al arrancar** descarga las noticias de los últimos días y empieza a completar el histórico.
 - **Mientras falte histórico** repite cada 2 horas. Cada vez completa 365 días hacia atrás (`RELLENO_DIAS_POR_EJECUCION`), hasta llegar a 2017. El avance se guarda, así que un corte o un bloqueo de GDELT no pierde trabajo.
-- **Cuando el histórico está completo** se ejecuta una vez al día, a la hora `HORA_ACTUALIZACION_UTC`. Descarga lo nuevo, refresca la serie de cobertura y puntúa.
+- **Cuando el histórico está completo** se ejecuta una vez al día, a la hora `HORA_ACTUALIZACION_UTC`. Descarga lo nuevo, refresca la serie de cobertura y puntúa. Una vez por semana refresca también las series del CGPJ, el IPC y el Banco Mundial.
+- **Además, cada hora** (`RSS_CADA_MINUTOS`) lee los RSS en un hilo aparte, para no perder titulares mientras GDELT tarda.
 
 La web muestra la fecha de la última actualización y avisa mientras el histórico se está completando.
 
@@ -86,7 +110,8 @@ Las claves (Gemini, Groq, Guardian) van en `.env` o en las variables de entorno 
 | Filtro | El titular debe contener términos de corrupción (malversación, cohecho, soborno, prevaricación…). Se descarta ruido como «corrupción de menores». |
 | Gravedad | 1–2 sospecha · 3–4 denuncia o investigación · 5 imputación o detención · 6–7 procesamiento o juicio · 8 condena · 9 sentencia firme. +1 si hay un alto cargo o partido, +1 si hay millones de euros (máx. 10). |
 | Casos | Los titulares casi idénticos en varios medios se agrupan en un caso, con la gravedad más alta. |
-| Índice | Suma de gravedad de los casos del periodo ÷ media de todos los periodos × 100. |
+| Índice | Suma de gravedad de los casos del periodo ÷ media de todos los periodos completos × 100. El mes o año en curso no se dibuja hasta que termina, porque a medias parecería una caída. |
+| Contraste | Panel con una gráfica por serie anual (noticias, CGPJ, IPC, Banco Mundial) sobre los mismos años. No se mezclan en un solo eje porque sus escalas no son comparables. |
 | Cobertura | Serie aparte de GDELT: % de todos los artículos monitorizados que tratan de corrupción. Ya está dividida entre el total, así que es la mejor medida para comparar años. |
 
 Los puntuadores con IA (Gemini y Groq) usan la misma escala. Solo reciben las noticias que pasan el filtro local, para ahorrar peticiones. Si una llamada falla, se usa la puntuación local.
@@ -98,6 +123,9 @@ cli.py                    línea de comandos
 corrupcion/
   fuentes/gdelt.py        GDELT DOC 2.0 API (artículos + series de volumen y tono)
   fuentes/guardian.py     The Guardian Open Platform
+  fuentes/rss.py          RSS de medios españoles
+  fuentes/cgpj.py         Excel anual del repositorio de corrupción del CGPJ
+  fuentes/indices.py      IPC (Transparency International) y Banco Mundial
   puntuacion.py           reglas por palabras clave + Gemini / Groq
   indice.py               agregación por mes/año
   actualizacion.py        actualización diaria + relleno progresivo del histórico
@@ -110,10 +138,12 @@ web/                      dashboard (HTML + SVG, sin dependencias)
 
 - **GDELT** limita a una petición cada 5 s y a veces bloquea la IP durante un rato (error 429). Pasa más en IPs de proveedores cloud compartidos. La descarga reintenta con esperas crecientes y, si aun así falla, lo deja para la siguiente ejecución. Completar el histórico desde 2017 lleva varias horas repartidas en varias ejecuciones. GDELT solo da el titular, no el texto.
 - La cobertura de GDELT crece con los años: el número de casos por año no es del todo comparable. Para comparar años, usa la serie de **cobertura**.
-- Las reglas por palabras clave son aproximadas. Para más precisión, repuntúa con Gemini o Groq.
+- Las reglas por palabras clave son aproximadas: miran el titular y los primeros 300 caracteres del resumen, y siguen colando algún falso positivo (p. ej. «en el foco de la investigación» puntuado como condena). Para más precisión, repuntúa con Gemini o Groq.
+- El lector del Excel del CGPJ depende de los nombres de sus hojas. Si el CGPJ cambia el formato, la actualización registra el error y conserva los datos anteriores.
 - La agrupación en casos usa solo la similitud del titular. Un mismo caso con titulares distintos cuenta varias veces.
 
 ## Ideas para ampliar
 
-- Datos del CGPJ (repositorio de datos sobre procesos por corrupción) y del BOE, como serie judicial de referencia.
+- Serie del CIS, procesando cada barómetro.
+- Datos trimestrales del CGPJ (también se publican) y desglose por comunidad autónoma.
 - Etiquetar el caso (Gürtel, ERE, Koldo…) y el partido o institución con el LLM.

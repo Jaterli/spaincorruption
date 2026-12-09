@@ -1,12 +1,17 @@
 """Actualización automática de los datos.
 
-Cada ejecución:
-  1. Descarga las noticias de los últimos días (GDELT y, si hay clave, The Guardian).
+Actualización diaria (actualizar):
+  1. Descarga las noticias de los últimos días (GDELT, RSS y, si hay clave, The Guardian).
   2. Completa el histórico hacia atrás un tramo cada vez (RELLENO_DIAS_POR_EJECUCION),
      hasta llegar al inicio del archivo de GDELT (2017). Así la primera carga no
      bloquea el servidor durante horas y respeta los límites de GDELT.
   3. Refresca la serie de cobertura y tono de GDELT.
   4. Puntúa las noticias nuevas.
+  5. Una vez por semana, refresca las series anuales de contraste: CGPJ (procesos
+     judiciales), Índice de Percepción de la Corrupción y Banco Mundial.
+
+Lectura de RSS (actualizar_rss): cada hora, porque los RSS solo guardan las últimas
+noticias de cada medio. Va en su propio hilo para no esperar a la descarga de GDELT.
 
 Se puede lanzar a mano (python cli.py actualizar), desde cron, o dejar que el
 servidor la programe cada día (ACTUALIZACION_AUTOMATICA=1).
@@ -17,8 +22,9 @@ import traceback
 from datetime import date, datetime, timedelta, timezone
 
 from . import config, puntuacion
-from .db import conexion, guardar_meta, guardar_serie, insertar_noticias, leer_meta
-from .fuentes import gdelt, guardian
+from .db import (conexion, guardar_anuales, guardar_meta, guardar_serie, insertar_noticias,
+                 leer_meta)
+from .fuentes import cgpj, gdelt, guardian, indices, rss
 
 DIAS_RECIENTES = 3            # se vuelven a pedir por si GDELT indexa con retraso
 _cerrojo = threading.Lock()   # evita dos actualizaciones a la vez en el mismo proceso
@@ -35,31 +41,77 @@ def _descargar(con, modulo, desde, hasta, log):
     return n
 
 
-LLAVE_CERROJO = 727_001  # pg advisory lock: una sola actualización en todo el sistema
+# pg advisory locks: una sola ejecución de cada tarea en todo el sistema
+LLAVE_CERROJO = 727_001
+LLAVE_RSS = 727_002
+_cerrojo_rss = threading.Lock()
 
 
-def actualizar(log=print):
-    """Ejecuta una actualización completa. Devuelve un resumen, o None si no se pudo."""
-    if not _cerrojo.acquire(blocking=False):
-        log("Ya hay una actualización en curso en este proceso.")
+def _con_cerrojo(cerrojo_local, llave, tarea, log):
+    """Ejecuta tarea(con) si nadie más (en este proceso ni en otro) la está ejecutando."""
+    if not cerrojo_local.acquire(blocking=False):
+        log("Ya hay una ejecución en curso en este proceso.")
         return None
     try:
         with conexion() as con:
             # Cerrojo en Postgres: evita que el servidor, otra réplica o la CLI
-            # descarguen a la vez
-            if not con.execute("SELECT pg_try_advisory_lock(%s) AS ok", (LLAVE_CERROJO,)).fetchone()["ok"]:
-                log("Otra actualización está en curso (cerrojo en la base de datos).")
+            # trabajen a la vez
+            if not con.execute("SELECT pg_try_advisory_lock(%s) AS ok", (llave,)).fetchone()["ok"]:
+                log("Otra ejecución está en curso (cerrojo en la base de datos).")
                 return None
             try:
-                return _actualizar(con, log)
-            except Exception:
-                log("Error en la actualización:\n" + traceback.format_exc())
-                guardar_meta(con, "estado", "error")
-                return None
+                return tarea(con)
             finally:
-                con.execute("SELECT pg_advisory_unlock(%s)", (LLAVE_CERROJO,))
+                con.execute("SELECT pg_advisory_unlock(%s)", (llave,))
     finally:
-        _cerrojo.release()
+        cerrojo_local.release()
+
+
+def actualizar(log=print):
+    """Ejecuta una actualización completa. Devuelve un resumen, o None si no se pudo."""
+    def tarea(con):
+        try:
+            return _actualizar(con, log)
+        except Exception:
+            log("Error en la actualización:\n" + traceback.format_exc())
+            guardar_meta(con, "estado", "error")
+            return None
+    return _con_cerrojo(_cerrojo, LLAVE_CERROJO, tarea, log)
+
+
+def actualizar_rss(log=print):
+    """Lee los RSS y puntúa sus noticias. Rápido (unos segundos)."""
+    def tarea(con):
+        try:
+            n = sum(insertar_noticias(con, lote) for lote in rss.descargar(log=log))
+            p = puntuacion.puntuar_pendientes(con, fuente="rss", log=log)
+            guardar_meta(con, "ultima_rss", _ahora())
+            log(f"RSS: {n} noticias nuevas, {p} puntuadas")
+            return n
+        except Exception:
+            log("Error leyendo RSS:\n" + traceback.format_exc())
+            return None
+    return _con_cerrojo(_cerrojo_rss, LLAVE_RSS, tarea, log)
+
+
+def actualizar_series_anuales(con, log=print):
+    """CGPJ, IPC y Banco Mundial. Devuelve la lista de errores."""
+    errores = []
+    hoy = date.today()
+    tareas = [
+        ("cgpj", lambda: cgpj.descargar(range(cgpj.PRIMER_ANIO, hoy.year + 1), log=log)),
+        ("ipc", indices.ipc),
+        ("bancomundial", indices.wgi),
+    ]
+    for fuente, f in tareas:
+        try:
+            n = guardar_anuales(con, fuente, f())
+            log(f"  Series anuales {fuente}: {n} valores")
+        except Exception as e:
+            errores.append(f"{fuente}: {e}")
+    if not errores:
+        guardar_meta(con, "ultimas_series_anuales", _ahora())
+    return errores
 
 
 def _actualizar(con, log):
@@ -82,6 +134,10 @@ def _actualizar(con, log):
             resumen["nuevas"] += _descargar(con, guardian, recientes_desde, hoy, log)
         except (Exception, SystemExit) as e:
             resumen["errores"].append(f"Guardian: {e}")
+    try:
+        resumen["nuevas"] += sum(insertar_noticias(con, lote) for lote in rss.descargar(log=log))
+    except Exception as e:
+        resumen["errores"].append(f"RSS: {e}")
 
     # 2. Relleno progresivo del histórico (hacia atrás)
     relleno = date.fromisoformat(leer_meta(con, "relleno_hasta", recientes_desde.isoformat()))
@@ -110,6 +166,12 @@ def _actualizar(con, log):
 
     # 4. Puntuación
     resumen["puntuadas"] = puntuacion.puntuar_pendientes(con, log=log)
+
+    # 5. Series anuales de contraste (cambian como mucho unas pocas veces al año)
+    ultimas = leer_meta(con, "ultimas_series_anuales")
+    if not ultimas or datetime.now(timezone.utc) - datetime.fromisoformat(ultimas) > timedelta(days=7):
+        log("Series anuales (CGPJ, IPC, Banco Mundial)")
+        resumen["errores"] += actualizar_series_anuales(con, log)
 
     resumen["segundos"] = round(time.time() - inicio)
     guardar_meta(con, "estado", "error parcial" if resumen["errores"] else "ok")
@@ -165,7 +227,21 @@ def iniciar_programador(parar: threading.Event, log=print):
                 espera = min(espera, 2 * 3600)
             parar.wait(espera)
 
-    hilo = threading.Thread(target=bucle, name="actualizacion-diaria", daemon=True)
-    hilo.start()
-    log(f"Actualización automática activada (cada día a las {hora:02d}:00 UTC)")
-    return hilo
+    minutos_rss = int(config.get("RSS_CADA_MINUTOS", 60))
+
+    def bucle_rss():
+        parar.wait(30)  # deja arrancar primero la actualización diaria
+        while not parar.is_set():
+            try:
+                actualizar_rss(log=log)
+            except Exception:
+                log("Error en el programador de RSS:\n" + traceback.format_exc())
+            parar.wait(minutos_rss * 60)
+
+    hilos = [threading.Thread(target=bucle, name="actualizacion-diaria", daemon=True),
+             threading.Thread(target=bucle_rss, name="actualizacion-rss", daemon=True)]
+    for h in hilos:
+        h.start()
+    log(f"Actualización automática activada (diaria a las {hora:02d}:00 UTC; "
+        f"RSS cada {minutos_rss} min)")
+    return hilos

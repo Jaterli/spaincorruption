@@ -5,7 +5,7 @@ const NS = "http://www.w3.org/2000/svg";
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const num = (v, d = 0) => v == null ? "–" : Number(v).toLocaleString("es-ES", { maximumFractionDigits: d, minimumFractionDigits: d });
 
-const estado = { granularidad: "mes", fuente: "", periodo: null, serie: [], cobertura: [] };
+const estado = { granularidad: "mes", fuente: "", periodo: null, serie: [], cobertura: [], contraste: [] };
 
 async function api(ruta, params = {}) {
   const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== "" && v != null));
@@ -119,8 +119,13 @@ function ejeX(f, datos, xCentro) {
 }
 
 // ---------- Gráfico de línea con cruz y tooltip ----------
+function sinDatos(cont, texto = "Sin datos todavía") {
+  const d = document.createElement("div"); d.className = "sin-datos"; d.textContent = texto;
+  cont.replaceChildren(d);
+}
+
 function grafLinea(cont, datos, { campo, alto = 260, fmt = (v) => num(v), ref, filasTip, alPulsar, nombre }) {
-  if (!datos.length) { cont.replaceChildren(); return; }
+  if (!datos.some((d) => d[campo] != null)) { sinDatos(cont); return; }
   const f = marco(cont, datos, campo, alto, fmt);
   const n = datos.length;
   const x = (i) => f.m.l + (n === 1 ? f.iw / 2 : (i / (n - 1)) * f.iw);
@@ -233,10 +238,12 @@ function grafBarras(cont, datos, { campo, alto = 200, fmt = (v) => num(v), filas
 // ---------- Render ----------
 function pintarKpis(res, serie) {
   const ult = serie.filter((d) => d.carga > 0).at(-1);
+  const curso = estado.parcial;
   const tiles = [
     [num(res.total), "noticias descargadas"],
     [num(res.historias), "casos de corrupción distintos"],
     [ult ? num(ult.indice) : "–", ult ? `índice en ${etiquetaPeriodo(ult.periodo, true)}` : "índice del último periodo"],
+    ...(curso ? [[num(curso.historias), `casos en ${etiquetaPeriodo(curso.periodo, true)} (en curso)`]] : []),
     [res.desde ? `${res.desde.slice(0, 4)}–${res.hasta.slice(0, 4)}` : "–", "años cubiertos"],
   ];
   const cont = $("#kpis");
@@ -249,20 +256,27 @@ function pintarKpis(res, serie) {
   }
 }
 
-function pintarTabla() {
-  const cont = $("#t-indice");
+function tabla(cont, cabeceras, filas) {
   const t = document.createElement("table");
-  const cab = ["Periodo", "Índice", "Casos", "Noticias", "Gravedad media", "Condenas (≥8)"];
   const thead = t.createTHead().insertRow();
-  cab.forEach((c, i) => { const th = document.createElement("th"); th.textContent = c; if (i) th.className = "num"; thead.appendChild(th); });
+  cabeceras.forEach((c, i) => { const th = document.createElement("th"); th.textContent = c; if (i) th.className = "num"; thead.appendChild(th); });
   const tb = t.createTBody();
-  for (const d of [...estado.serie].reverse()) {
+  for (const fila of filas) {
     const r = tb.insertRow();
-    [etiquetaPeriodo(d.periodo, true), num(d.indice, 1), num(d.historias), num(d.noticias), num(d.gravedad, 1), num(d.graves)]
-      .forEach((v, i) => { const c = r.insertCell(); c.textContent = v; if (i) c.className = "num"; });
+    fila.forEach((v, i) => { const c = r.insertCell(); c.textContent = v; if (i) c.className = "num"; });
   }
   cont.replaceChildren(t);
 }
+
+const TABLAS = {
+  indice: () => tabla($("#t-indice"),
+    ["Periodo", "Índice", "Casos", "Noticias", "Gravedad media", "Condenas (≥8)"],
+    [...estado.serie].reverse().map((d) => [etiquetaPeriodo(d.periodo, true), num(d.indice, 1), num(d.historias), num(d.noticias), num(d.gravedad, 1), num(d.graves)])),
+  contraste: () => tabla($("#t-contraste"),
+    ["Año", "Índice noticias", "Procesados (CGPJ)", "Condenas (CGPJ)", "Absoluciones (CGPJ)", "IPC (TI)", "Control corrupción (BM)"],
+    [...estado.contraste].reverse().map((d) => [d.periodo, num(d.indice, 1), num(d.procesados), num(d.condenas), num(d.absoluciones), num(d.ipc), num(d.wgi, 1)])),
+};
+const pintarTabla = (clave = "indice") => TABLAS[clave]();
 
 function pintarGraficos() {
   const s = estado.serie;
@@ -291,7 +305,35 @@ function pintarGraficos() {
     });
     ejeXLinea($("#g-cobertura"), c);
   }
-  if (!$("#t-indice").hidden) pintarTabla();
+  if (!$("#t-indice").hidden) pintarTabla("indice");
+  pintarContraste();
+}
+
+function pintarContraste() {
+  const c = estado.contraste;
+  $("#panel-contraste").hidden = !c.length;
+  if (!c.length) return;
+  const graficos = [
+    ["#g-c-indice", "indice", "Índice de noticias", (v) => num(v), (d) => [[num(d.indice, 1), "índice", true], [num(d.casos), "casos"]]],
+    ["#g-c-procesados", "procesados", "Personas procesadas", (v) => num(v), (d) => [[num(d.procesados), "personas procesadas", true]]],
+    ["#g-c-condenas", "condenas", "Sentencias condenatorias", (v) => num(v), (d) => [[num(d.condenas), "condenatorias", true], [num(d.absoluciones), "absolutorias"]]],
+    ["#g-c-ipc", "ipc", "Índice de Percepción de la Corrupción", (v) => num(v), (d) => [[num(d.ipc), "de 100", true]]],
+    ["#g-c-wgi", "wgi", "Control de la corrupción", (v) => num(v), (d) => [[num(d.wgi, 1), "de 100", true]]],
+  ];
+  for (const [sel, campo, nombre, fmt, filasTip] of graficos) {
+    grafLinea($(sel), c, { campo, alto: 170, nombre, fmt, filasTip, ref: campo === "indice" ? 100 : undefined });
+    ejeXLinea($(sel), c);
+  }
+  if (!$("#t-contraste").hidden) pintarTabla("contraste");
+}
+
+// Años a mostrar en el contraste: desde el primero con noticias o datos del CGPJ
+// (los índices internacionales empiezan en 1996 y aplastarían el resto)
+function recortarContraste(filas) {
+  const primero = filas.find((d) => d.indice != null || d.procesados != null);
+  if (!primero) return [];
+  return completar(filas.filter((d) => d.periodo >= primero.periodo), "anio",
+    { indice: null, casos: null, procesados: null, condenas: null, absoluciones: null, ipc: null, wgi: null });
 }
 
 // Añade las etiquetas de eje X a un gráfico de línea ya pintado
@@ -347,20 +389,25 @@ async function cargarNoticias() {
 
 async function cargar() {
   const vacioSerie = { historias: 0, noticias: 0, carga: 0, gravedad: null, graves: 0, indice: 0 };
-  const [res, serie, cob, est] = await Promise.all([
+  const [res, serie, cob, est, contr] = await Promise.all([
     api("resumen"),
     api("serie", { granularidad: estado.granularidad, fuente: estado.fuente }),
     api("cobertura", { granularidad: estado.granularidad }),
     api("estado"),
+    api("contraste", { fuente: estado.fuente }),
   ]);
+  estado.contraste = recortarContraste(contr);
   pintarEstado(est);
-  estado.serie = completar(serie, estado.granularidad, vacioSerie);
+  // El periodo en curso no se dibuja: un mes a medias parecería una caída
+  estado.parcial = serie.find((d) => d.parcial) || null;
+  estado.serie = completar(serie.filter((d) => !d.parcial), estado.granularidad, vacioSerie);
   estado.cobertura = completar(cob, estado.granularidad, { volumen: null, tono: null });
   const hayDatos = estado.serie.length > 0;
   $("#vacio").hidden = hayDatos || res.total > 0;
   for (const id of ["#panel-indice", "#panel-casos"]) $(id).hidden = !hayDatos;
   pintarKpis(res, estado.serie);
   if (hayDatos || estado.cobertura.length) pintarGraficos();
+  else pintarContraste();
   cargarNoticias();
 }
 
@@ -370,13 +417,19 @@ $("#min-gravedad").addEventListener("change", cargarNoticias);
 let espera;
 $("#buscar").addEventListener("input", () => { clearTimeout(espera); espera = setTimeout(cargarNoticias, 300); });
 $("#quitar-periodo").addEventListener("click", () => { estado.periodo = null; cargarNoticias(); });
-document.querySelector('[data-tabla="indice"]').addEventListener("click", (e) => {
-  const t = $("#t-indice"); t.hidden = !t.hidden;
-  e.target.textContent = t.hidden ? "Ver tabla" : "Ocultar tabla";
-  if (!t.hidden) pintarTabla();
-});
+for (const boton of document.querySelectorAll("[data-tabla]")) {
+  boton.addEventListener("click", (e) => {
+    const clave = e.target.dataset.tabla;
+    const t = $(`#t-${clave}`); t.hidden = !t.hidden;
+    e.target.textContent = t.hidden ? "Ver tabla" : "Ocultar tabla";
+    if (!t.hidden) pintarTabla(clave);
+  });
+}
 let rs;
-addEventListener("resize", () => { clearTimeout(rs); rs = setTimeout(() => (estado.serie.length || estado.cobertura.length) && pintarGraficos(), 150); });
+addEventListener("resize", () => {
+  clearTimeout(rs);
+  rs = setTimeout(() => (estado.serie.length || estado.cobertura.length ? pintarGraficos() : pintarContraste()), 150);
+});
 
 cargar().catch((e) => {
   $("#vacio").hidden = false;

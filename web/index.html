@@ -26,6 +26,7 @@
       <select id="fuente">
         <option value="">Todas</option>
         <option value="gdelt">GDELT (prensa española)</option>
+        <option value="rss">RSS de medios españoles</option>
         <option value="guardian">The Guardian</option>
       </select>
     </label>
@@ -43,7 +44,7 @@
       <h2>Histórico del nivel de corrupción</h2>
       <button class="enlace" data-tabla="indice">Ver tabla</button>
     </div>
-    <p class="nota">100 = nivel medio de todo el periodo. Suma la gravedad de los casos de cada mes o año y la compara con esa media. Pulsa un punto para ver sus noticias.</p>
+    <p class="nota">100 = nivel medio de todo el periodo. Suma la gravedad de los casos de cada mes o año y la compara con esa media. Pulsa un punto para ver sus noticias. El mes o año en curso se añade cuando termina.</p>
     <p class="nota aviso-relleno" id="aviso-relleno" hidden></p>
     <div class="grafico" id="g-indice"></div>
     <div class="tabla-datos" id="t-indice" hidden></div>
@@ -58,6 +59,22 @@
       <div><h3>Casos por periodo</h3><div class="grafico" id="g-casos"></div></div>
       <div><h3>Gravedad media (1–10)</h3><div class="grafico" id="g-gravedad"></div></div>
     </div>
+  </section>
+
+  <section class="panel" id="panel-contraste" hidden>
+    <div class="panel-cab">
+      <h2>Noticias frente a datos oficiales</h2>
+      <button class="enlace" data-tabla="contraste">Ver tabla</button>
+    </div>
+    <p class="nota">¿El ruido en los medios se corresponde con procesos judiciales reales y con lo que miden los índices internacionales? Datos anuales; cada gráfico tiene su propia escala.</p>
+    <div class="multiples">
+      <div><h3>Índice de noticias</h3><p class="mini">100 = media del periodo</p><div class="grafico" id="g-c-indice"></div></div>
+      <div><h3>Personas procesadas por corrupción</h3><p class="mini">CGPJ · auto de procesamiento o de apertura de juicio oral</p><div class="grafico" id="g-c-procesados"></div></div>
+      <div><h3>Sentencias condenatorias</h3><p class="mini">CGPJ · total o parcialmente condenatorias</p><div class="grafico" id="g-c-condenas"></div></div>
+      <div><h3>Índice de Percepción de la Corrupción</h3><p class="mini">Transparency International · 0–100, más alto = menos corrupción percibida</p><div class="grafico" id="g-c-ipc"></div></div>
+      <div><h3>Control de la corrupción</h3><p class="mini">Banco Mundial (WGI) · 0–100, más alto = mejor control</p><div class="grafico" id="g-c-wgi"></div></div>
+    </div>
+    <div class="tabla-datos" id="t-contraste" hidden></div>
   </section>
 
   <section class="panel" id="panel-cobertura" hidden>
@@ -91,12 +108,13 @@
   <section class="panel metodo" id="metodo">
     <h2>Cómo se calcula</h2>
     <ol>
-      <li><strong>Noticias.</strong> GDELT (medios españoles en español, desde 2017) y, cuando está activado, The Guardian (desde 1999). Se descargan solas cada día.</li>
+      <li><strong>Noticias.</strong> GDELT (medios españoles en español, desde 2017), los RSS de diez medios españoles (leídos cada hora, acumulan archivo desde que la app empezó a leerlos) y, cuando está activado, The Guardian. Se descargan solas.</li>
       <li><strong>Filtro.</strong> Se descartan titulares sin términos de corrupción y el ruido habitual (p. ej. «corrupción de menores»).</li>
       <li><strong>Gravedad 1–10</strong> según la fase: 1–2 sospecha, 3–4 denuncia o investigación, 5 imputación o detención, 6–7 procesamiento o juicio, 8 condena, 9 sentencia firme. Suma +1 si hay un alto cargo y +1 si hay millones de euros.</li>
       <li><strong>Casos.</strong> Las noticias con titular casi idéntico se agrupan en un caso, con la gravedad más alta.</li>
       <li><strong>Índice</strong> = suma de gravedad de los casos del periodo ÷ media de todos los periodos × 100.</li>
     </ol>
+    <p><strong>Datos de contraste.</strong> <a href="https://www.poderjudicial.es/cgpj/es/Temas/Transparencia/Repositorio-de-datos-sobre-procesos-por-corrupcion/" rel="noopener">Repositorio de procesos por corrupción del CGPJ</a> (informe anual), <a href="https://www.transparency.org/en/cpi" rel="noopener">Índice de Percepción de la Corrupción</a> de Transparency International (vía Our World in Data) y el indicador de <a href="https://data.worldbank.org/indicator/GOV_WGI_CC_SC" rel="noopener">Control de la Corrupción del Banco Mundial</a> (CC BY 4.0).</p>
     <p class="aviso">Ojo: esto mide la <em>corrupción que aparece en las noticias</em>, no la corrupción real. Influyen la agenda de los medios, los ciclos electorales, lo lentos que son los juicios y cuántos medios cubre cada fuente en cada año.</p>
   </section>
   <div id="tooltip" class="tooltip" role="status" hidden></div>
