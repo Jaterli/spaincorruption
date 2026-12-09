@@ -1,0 +1,384 @@
+"use strict";
+
+const $ = (s) => document.querySelector(s);
+const NS = "http://www.w3.org/2000/svg";
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const num = (v, d = 0) => v == null ? "–" : Number(v).toLocaleString("es-ES", { maximumFractionDigits: d, minimumFractionDigits: d });
+
+const estado = { granularidad: "mes", fuente: "", periodo: null, serie: [], cobertura: [] };
+
+async function api(ruta, params = {}) {
+  const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== "" && v != null));
+  const r = await fetch(`/api/${ruta}?${q}`);
+  if (!r.ok) throw new Error(`${ruta}: ${r.status}`);
+  return r.json();
+}
+
+function etiquetaPeriodo(p, larga = false) {
+  if (p.length === 4) return p;
+  const [a, m] = p.split("-");
+  return larga ? `${MESES[+m - 1]} ${a}` : `${MESES[+m - 1]} ${a.slice(2)}`;
+}
+
+// Rellena los meses/años sin datos para que el eje temporal no se salte huecos.
+function completar(datos, gran, vacio) {
+  if (!datos.length) return datos;
+  const mapa = new Map(datos.map((d) => [d.periodo, d]));
+  const out = [];
+  if (gran === "anio") {
+    for (let a = +datos[0].periodo; a <= +datos.at(-1).periodo; a++) {
+      const p = String(a);
+      out.push(mapa.get(p) || { periodo: p, ...vacio });
+    }
+  } else {
+    let [a, m] = datos[0].periodo.split("-").map(Number);
+    const [af, mf] = datos.at(-1).periodo.split("-").map(Number);
+    while (a < af || (a === af && m <= mf)) {
+      const p = `${a}-${String(m).padStart(2, "0")}`;
+      out.push(mapa.get(p) || { periodo: p, ...vacio });
+      if (++m > 12) { m = 1; a++; }
+    }
+  }
+  return out;
+}
+
+function el(tag, attrs = {}, padre) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (padre) padre.appendChild(e);
+  return e;
+}
+
+function escalaY(max) {
+  // Cuatro tramos "redondos" (1, 2, 2.5, 5 × 10^n) que cubran el máximo
+  const objetivo = (max || 1) / 4;
+  const p = Math.pow(10, Math.floor(Math.log10(objetivo)));
+  const paso = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 7.5, 10].map((f) => f * p).find((v) => v >= objetivo);
+  const tope = paso * 4;
+  return { tope, ticks: [0, paso, paso * 2, paso * 3, tope] };
+}
+
+// ---------- Tooltip ----------
+const tip = $("#tooltip");
+function mostrarTip(ev, titulo, filas) {
+  tip.replaceChildren();
+  const t = document.createElement("div");
+  t.className = "t"; t.textContent = titulo; tip.appendChild(t);
+  for (const [valor, etiqueta, clave] of filas) {
+    const f = document.createElement("div"); f.className = "fila";
+    if (clave) { const c = document.createElement("span"); c.className = "clave"; f.appendChild(c); }
+    const s = document.createElement("strong"); s.textContent = valor; f.appendChild(s);
+    const l = document.createElement("span"); l.textContent = etiqueta; f.appendChild(l);
+    tip.appendChild(f);
+  }
+  tip.hidden = false;
+  const r = tip.getBoundingClientRect();
+  let x = ev.clientX + 14, y = ev.clientY + 14;
+  if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - 14;
+  if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - 14;
+  tip.style.left = `${x}px`; tip.style.top = `${y}px`;
+}
+const ocultarTip = () => { tip.hidden = true; };
+
+// ---------- Ejes comunes ----------
+function marco(cont, datos, campo, alto, fmtY) {
+  cont.replaceChildren();
+  const W = Math.max(cont.clientWidth, 280), H = alto;
+  const m = { t: 14, r: 44, b: 26, l: 40 };
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img" }, cont);
+  const vals = datos.map((d) => d[campo]).filter((v) => v != null);
+  const { tope, ticks } = escalaY(Math.max(...vals, 0));
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const y = (v) => m.t + ih - (v / tope) * ih;
+  for (const t of ticks) {
+    el("line", { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), class: t === 0 ? "base" : "grid" }, svg);
+    const tx = el("text", { x: m.l - 6, y: y(t) + 4, "text-anchor": "end" }, svg);
+    tx.textContent = fmtY(t);
+  }
+  return { svg, W, H, m, iw, ih, y, tope };
+}
+
+function ejeX(f, datos, xCentro) {
+  const n = datos.length;
+  const mensual = datos[0]?.periodo.length === 7;
+  const maxEtiquetas = Math.floor(f.iw / 56);
+  let indices;
+  if (mensual) {
+    const enero = datos.map((d, i) => (d.periodo.endsWith("-01") ? i : -1)).filter((i) => i >= 0);
+    const salto = Math.max(1, Math.ceil(enero.length / maxEtiquetas));
+    indices = enero.filter((_, k) => k % salto === 0);
+    if (!indices.length) indices = [0, n - 1];
+  } else {
+    const salto = Math.max(1, Math.ceil(n / maxEtiquetas));
+    indices = datos.map((_, i) => i).filter((i) => i % salto === 0);
+  }
+  for (const i of indices) {
+    const t = el("text", { x: xCentro(i), y: f.H - 6, "text-anchor": "middle" }, f.svg);
+    t.textContent = mensual && datos[i].periodo.endsWith("-01") ? datos[i].periodo.slice(0, 4) : etiquetaPeriodo(datos[i].periodo);
+  }
+}
+
+// ---------- Gráfico de línea con cruz y tooltip ----------
+function grafLinea(cont, datos, { campo, alto = 260, fmt = (v) => num(v), ref, filasTip, alPulsar, nombre }) {
+  if (!datos.length) { cont.replaceChildren(); return; }
+  const f = marco(cont, datos, campo, alto, fmt);
+  const n = datos.length;
+  const x = (i) => f.m.l + (n === 1 ? f.iw / 2 : (i / (n - 1)) * f.iw);
+  f.svg.setAttribute("aria-label", `${nombre}: ${n} periodos`);
+
+  if (ref != null && ref <= f.tope) {
+    el("line", { x1: f.m.l, x2: f.W - f.m.r, y1: f.y(ref), y2: f.y(ref), class: "ref" }, f.svg);
+    const t = el("text", { x: f.W - f.m.r + 4, y: f.y(ref) + 14 }, f.svg);
+    t.textContent = `media`;
+  }
+
+  // Tramos continuos (los null cortan la línea)
+  let tramo = [];
+  const tramos = [];
+  datos.forEach((d, i) => {
+    if (d[campo] == null) { if (tramo.length) tramos.push(tramo); tramo = []; }
+    else tramo.push([x(i), f.y(d[campo])]);
+  });
+  if (tramo.length) tramos.push(tramo);
+  for (const t of tramos) {
+    const dl = t.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join("");
+    el("path", { d: `${dl}L${t.at(-1)[0]},${f.y(0)}L${t[0][0]},${f.y(0)}Z`, class: "area" }, f.svg);
+    el("path", { d: dl, class: "linea" }, f.svg);
+    if (t.length === 1) el("circle", { cx: t[0][0], cy: t[0][1], r: 4, class: "punto" }, f.svg);
+  }
+
+  // Etiquetas directas selectivas: máximo y último valor
+  const validos = datos.map((d, i) => [d[campo], i]).filter(([v]) => v != null);
+  const [vmax, imax] = validos.reduce((a, b) => (b[0] > a[0] ? b : a));
+  const [vult, iult] = validos.at(-1);
+  const marcas = [[imax, vmax, "máx."]];
+  if (iult !== imax) marcas.push([iult, vult, ""]);
+  for (const [i, v, pre] of marcas) {
+    el("circle", { cx: x(i), cy: f.y(v), r: 4, class: "punto" }, f.svg);
+    const t = el("text", {
+      x: Math.min(Math.max(x(i), f.m.l + 30), f.W - f.m.r - 4), y: f.y(v) - 9,
+      "text-anchor": x(i) > f.W - f.m.r - 30 ? "end" : "middle", class: "etiqueta",
+    }, f.svg);
+    t.textContent = `${pre ? pre + " " : ""}${fmt(v)}`;
+  }
+
+  // Capa de interacción: cruz que se ajusta al periodo más cercano
+  const cruz = el("line", { y1: f.m.t, y2: f.m.t + f.ih, class: "cruz", visibility: "hidden" }, f.svg);
+  const foco = el("circle", { r: 5, class: "punto", visibility: "hidden" }, f.svg);
+  const zona = el("rect", { x: f.m.l - 6, y: 0, width: f.iw + 12, height: f.H, class: "zona", tabindex: 0 }, f.svg);
+  let actual = n - 1;
+  const mostrar = (i, ev) => {
+    actual = i;
+    const d = datos[i];
+    cruz.setAttribute("x1", x(i)); cruz.setAttribute("x2", x(i)); cruz.setAttribute("visibility", "visible");
+    if (d[campo] != null) {
+      foco.setAttribute("cx", x(i)); foco.setAttribute("cy", f.y(d[campo])); foco.setAttribute("visibility", "visible");
+    } else foco.setAttribute("visibility", "hidden");
+    const r = zona.getBoundingClientRect();
+    const evento = ev || { clientX: r.left + (x(i) / f.W) * r.width, clientY: r.top + 20 };
+    mostrarTip(evento, etiquetaPeriodo(d.periodo, true), filasTip(d));
+  };
+  const indiceDe = (ev) => {
+    const r = f.svg.getBoundingClientRect();
+    const px = ((ev.clientX - r.left) / r.width) * f.W;
+    return Math.max(0, Math.min(n - 1, Math.round(((px - f.m.l) / f.iw) * (n - 1))));
+  };
+  zona.addEventListener("pointermove", (ev) => mostrar(indiceDe(ev), ev));
+  zona.addEventListener("pointerleave", () => { cruz.setAttribute("visibility", "hidden"); foco.setAttribute("visibility", "hidden"); ocultarTip(); });
+  zona.addEventListener("focus", () => mostrar(actual));
+  zona.addEventListener("blur", ocultarTip);
+  zona.addEventListener("keydown", (ev) => {
+    if (ev.key === "ArrowLeft") mostrar(Math.max(0, actual - 1));
+    else if (ev.key === "ArrowRight") mostrar(Math.min(n - 1, actual + 1));
+    else if (ev.key === "Enter" && alPulsar) alPulsar(datos[actual]);
+    else return;
+    ev.preventDefault();
+  });
+  if (alPulsar) zona.addEventListener("click", (ev) => alPulsar(datos[indiceDe(ev)]));
+}
+
+// ---------- Gráfico de barras ----------
+function grafBarras(cont, datos, { campo, alto = 200, fmt = (v) => num(v), filasTip, alPulsar, nombre }) {
+  if (!datos.length) { cont.replaceChildren(); return; }
+  const f = marco(cont, datos, campo, alto, fmt);
+  const n = datos.length;
+  const paso = f.iw / n, hueco = 2, ancho = Math.max(1, paso - hueco);
+  const xc = (i) => f.m.l + paso * i + paso / 2;
+  f.svg.setAttribute("aria-label", `${nombre}: ${n} periodos`);
+  datos.forEach((d, i) => {
+    const v = d[campo] || 0;
+    const x0 = f.m.l + paso * i + hueco / 2, y0 = f.y(0), y1 = f.y(v);
+    if (v > 0) {
+      const r = Math.min(4, ancho / 2, y0 - y1);
+      el("path", {
+        d: `M${x0},${y0}V${y1 + r}Q${x0},${y1} ${x0 + r},${y1}H${x0 + ancho - r}Q${x0 + ancho},${y1} ${x0 + ancho},${y1 + r}V${y0}Z`,
+        class: "barra",
+      }, f.svg);
+    }
+    // Zona de pulsación más grande que la barra
+    const z = el("rect", { x: f.m.l + paso * i, y: f.m.t, width: paso, height: f.ih, class: "zona", tabindex: n <= 40 ? 0 : -1 }, f.svg);
+    const mostrar = (ev) => {
+      const r = z.getBoundingClientRect();
+      mostrarTip(ev || { clientX: r.right, clientY: r.top + 20 }, etiquetaPeriodo(d.periodo, true), filasTip(d));
+    };
+    z.addEventListener("pointermove", mostrar);
+    z.addEventListener("pointerleave", ocultarTip);
+    z.addEventListener("focus", () => mostrar());
+    z.addEventListener("blur", ocultarTip);
+    if (alPulsar) z.addEventListener("click", () => alPulsar(d));
+  });
+  ejeX(f, datos, xc);
+}
+
+// ---------- Render ----------
+function pintarKpis(res, serie) {
+  const ult = serie.filter((d) => d.carga > 0).at(-1);
+  const tiles = [
+    [num(res.total), "noticias descargadas"],
+    [num(res.historias), "casos de corrupción distintos"],
+    [ult ? num(ult.indice) : "–", ult ? `índice en ${etiquetaPeriodo(ult.periodo, true)}` : "índice del último periodo"],
+    [res.desde ? `${res.desde.slice(0, 4)}–${res.hasta.slice(0, 4)}` : "–", "años cubiertos"],
+  ];
+  const cont = $("#kpis");
+  cont.replaceChildren();
+  for (const [v, l] of tiles) {
+    const d = document.createElement("div"); d.className = "kpi";
+    const a = document.createElement("div"); a.className = "v"; a.textContent = v;
+    const b = document.createElement("div"); b.className = "l"; b.textContent = l;
+    d.append(a, b); cont.appendChild(d);
+  }
+}
+
+function pintarTabla() {
+  const cont = $("#t-indice");
+  const t = document.createElement("table");
+  const cab = ["Periodo", "Índice", "Casos", "Noticias", "Gravedad media", "Condenas (≥8)"];
+  const thead = t.createTHead().insertRow();
+  cab.forEach((c, i) => { const th = document.createElement("th"); th.textContent = c; if (i) th.className = "num"; thead.appendChild(th); });
+  const tb = t.createTBody();
+  for (const d of [...estado.serie].reverse()) {
+    const r = tb.insertRow();
+    [etiquetaPeriodo(d.periodo, true), num(d.indice, 1), num(d.historias), num(d.noticias), num(d.gravedad, 1), num(d.graves)]
+      .forEach((v, i) => { const c = r.insertCell(); c.textContent = v; if (i) c.className = "num"; });
+  }
+  cont.replaceChildren(t);
+}
+
+function pintarGraficos() {
+  const s = estado.serie;
+  const irA = (d) => { estado.periodo = d.periodo; cargarNoticias(); $("#titulo-noticias").scrollIntoView({ behavior: "smooth" }); };
+  grafLinea($("#g-indice"), s, {
+    campo: "indice", ref: 100, nombre: "Índice", alPulsar: irA,
+    filasTip: (d) => [[num(d.indice, 1), "índice", true], [num(d.historias), "casos"], [num(d.graves), "condenas (≥8)"]],
+  });
+  ejeXLinea($("#g-indice"), s);
+  grafBarras($("#g-casos"), s, {
+    campo: "historias", nombre: "Casos", alPulsar: irA,
+    filasTip: (d) => [[num(d.historias), "casos", true], [num(d.noticias), "noticias"]],
+  });
+  grafLinea($("#g-gravedad"), s.map((d) => ({ ...d, gravedad: d.historias ? d.gravedad : null })), {
+    campo: "gravedad", alto: 200, fmt: (v) => num(v, v % 1 ? 1 : 0), nombre: "Gravedad media",
+    filasTip: (d) => [[num(d.gravedad, 2), "gravedad media", true]],
+  });
+  ejeXLinea($("#g-gravedad"), s);
+
+  const c = estado.cobertura;
+  $("#panel-cobertura").hidden = !c.length;
+  if (c.length) {
+    grafLinea($("#g-cobertura"), c, {
+      campo: "volumen", nombre: "Cobertura", fmt: (v) => `${num(v, v < 1 ? 2 : 1)} %`,
+      filasTip: (d) => [[`${num(d.volumen, 3)} %`, "de los artículos", true], [num(d.tono, 2), "tono medio"]],
+    });
+    ejeXLinea($("#g-cobertura"), c);
+  }
+  if (!$("#t-indice").hidden) pintarTabla();
+}
+
+// Añade las etiquetas de eje X a un gráfico de línea ya pintado
+function ejeXLinea(cont, datos) {
+  const svg = cont.querySelector("svg");
+  if (!svg || !datos.length) return;
+  const [, , W, H] = svg.getAttribute("viewBox").split(" ").map(Number);
+  const m = { l: 40, r: 44 }, iw = W - m.l - m.r, n = datos.length;
+  ejeX({ svg, W, H, iw }, datos, (i) => m.l + (n === 1 ? iw / 2 : (i / (n - 1)) * iw));
+}
+
+function pintarEstado(est) {
+  const fecha = est.ultima_actualizacion
+    ? new Date(est.ultima_actualizacion).toLocaleString("es-ES", { dateStyle: "long", timeStyle: "short" })
+    : null;
+  $("#actualizado").textContent = fecha
+    ? `Datos actualizados el ${fecha}. Se actualizan automáticamente cada día.`
+    : (est.estado === "actualizando" ? "Descargando datos por primera vez…" : "");
+  const aviso = $("#aviso-relleno");
+  aviso.hidden = est.historico_completo || !est.historico_desde;
+  if (!aviso.hidden) {
+    const d = new Date(est.historico_desde).toLocaleDateString("es-ES", { month: "long", year: "numeric" });
+    aviso.textContent = `Histórico en construcción: ya hay datos desde ${d}. Se irá completando hasta 2017 en los próximos días.`;
+  }
+}
+
+async function cargarNoticias() {
+  const filas = await api("noticias", {
+    periodo: estado.periodo, min_gravedad: $("#min-gravedad").value, q: $("#buscar").value.trim(), limite: 100,
+  });
+  $("#titulo-noticias").textContent = estado.periodo
+    ? `Noticias de ${etiquetaPeriodo(estado.periodo, true)}` : "Noticias más graves";
+  $("#quitar-periodo").hidden = !estado.periodo;
+  const tb = $("#lista-noticias");
+  tb.replaceChildren();
+  if (!filas.length) {
+    const c = tb.insertRow().insertCell(); c.colSpan = 5; c.textContent = "No hay noticias con estos filtros.";
+    return;
+  }
+  for (const n of filas) {
+    const r = tb.insertRow();
+    const g = document.createElement("span");
+    g.className = "grav" + (n.gravedad >= 8 ? " alta" : ""); g.textContent = num(n.gravedad);
+    g.title = n.motivo || "";
+    r.insertCell().appendChild(g);
+    const f = r.insertCell(); f.className = "fecha"; f.textContent = n.fecha;
+    const a = document.createElement("a"); a.href = n.url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = n.titulo;
+    r.insertCell().appendChild(a);
+    r.insertCell().textContent = n.fase || "";
+    const md = r.insertCell(); md.className = "medio"; md.textContent = n.medio || "";
+  }
+}
+
+async function cargar() {
+  const vacioSerie = { historias: 0, noticias: 0, carga: 0, gravedad: null, graves: 0, indice: 0 };
+  const [res, serie, cob, est] = await Promise.all([
+    api("resumen"),
+    api("serie", { granularidad: estado.granularidad, fuente: estado.fuente }),
+    api("cobertura", { granularidad: estado.granularidad }),
+    api("estado"),
+  ]);
+  pintarEstado(est);
+  estado.serie = completar(serie, estado.granularidad, vacioSerie);
+  estado.cobertura = completar(cob, estado.granularidad, { volumen: null, tono: null });
+  const hayDatos = estado.serie.length > 0;
+  $("#vacio").hidden = hayDatos || res.total > 0;
+  for (const id of ["#panel-indice", "#panel-casos"]) $(id).hidden = !hayDatos;
+  pintarKpis(res, estado.serie);
+  if (hayDatos || estado.cobertura.length) pintarGraficos();
+  cargarNoticias();
+}
+
+$("#granularidad").addEventListener("change", (e) => { estado.granularidad = e.target.value; estado.periodo = null; cargar(); });
+$("#fuente").addEventListener("change", (e) => { estado.fuente = e.target.value; cargar(); });
+$("#min-gravedad").addEventListener("change", cargarNoticias);
+let espera;
+$("#buscar").addEventListener("input", () => { clearTimeout(espera); espera = setTimeout(cargarNoticias, 300); });
+$("#quitar-periodo").addEventListener("click", () => { estado.periodo = null; cargarNoticias(); });
+document.querySelector('[data-tabla="indice"]').addEventListener("click", (e) => {
+  const t = $("#t-indice"); t.hidden = !t.hidden;
+  e.target.textContent = t.hidden ? "Ver tabla" : "Ocultar tabla";
+  if (!t.hidden) pintarTabla();
+});
+let rs;
+addEventListener("resize", () => { clearTimeout(rs); rs = setTimeout(() => (estado.serie.length || estado.cobertura.length) && pintarGraficos(), 150); });
+
+cargar().catch((e) => {
+  $("#vacio").hidden = false;
+  console.error(e);
+});

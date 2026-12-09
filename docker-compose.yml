@@ -1,0 +1,16 @@
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      ACTUALIZACION_AUTOMATICA: "1"
+    volumes:
+      - datos:/app/data
+
+volumes:
+  datos:

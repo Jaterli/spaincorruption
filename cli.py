@@ -1,0 +1,108 @@
+"""Línea de comandos.
+
+  python cli.py descargar --fuente gdelt --desde 2023-01-01 --hasta 2023-12-31
+  python cli.py descargar --fuente guardian --desde 2010-01-01
+  python cli.py serie --desde 2017-01-01          # % de cobertura y tono (GDELT)
+  python cli.py puntuar [--puntuador gemini] [--limite 500] [--repuntuar]
+  python cli.py indice [--granularidad anio]
+  python cli.py actualizar                         # lo mismo que hace el servidor cada día
+  python cli.py servir [--puerto 8000] [--host 0.0.0.0]
+"""
+import argparse
+import sys
+from datetime import date
+
+from corrupcion import actualizacion, indice, puntuacion
+from corrupcion.db import conexion, insertar_noticias
+from corrupcion.fuentes import gdelt, guardian
+
+
+def _fecha(s):
+    return date.fromisoformat(s)
+
+
+def cmd_descargar(a):
+    modulo = {"gdelt": gdelt, "guardian": guardian}[a.fuente]
+    total = 0
+    with conexion() as con:
+        for lote in modulo.descargar(a.desde, a.hasta):
+            total += insertar_noticias(con, lote)
+            con.commit()
+    print(f"Añadidas {total} noticias nuevas. Ahora ejecuta: python cli.py puntuar")
+
+
+def cmd_serie(a):
+    filas = gdelt.serie_temporal(a.desde, a.hasta)
+    with conexion() as con:
+        con.executemany("INSERT OR REPLACE INTO gdelt_serie (fecha, metrica, valor) VALUES (?,?,?)", filas)
+    print(f"Guardados {len(filas)} puntos de la serie GDELT.")
+
+
+def cmd_puntuar(a):
+    with conexion() as con:
+        n = puntuacion.puntuar_pendientes(con, a.puntuador, a.limite, a.repuntuar)
+    print(f"Puntuadas {n} noticias.")
+
+
+def cmd_indice(a):
+    with conexion() as con:
+        datos = indice.serie(con, a.granularidad)
+    if not datos:
+        print("No hay noticias puntuadas todavía.")
+        return
+    print(f"{'periodo':<9}{'índice':>8}{'casos':>7}{'grav.':>7}{'graves':>8}")
+    for d in datos:
+        print(f"{d['periodo']:<9}{d['indice']:>8}{d['historias']:>7}{d['gravedad']:>7}{d['graves']:>8}")
+
+
+def cmd_actualizar(a):
+    actualizacion.actualizar()
+
+
+def cmd_servir(a):
+    import uvicorn
+    print(f"Abre http://127.0.0.1:{a.puerto}")
+    uvicorn.run("corrupcion.api:app", host=a.host, port=a.puerto, proxy_headers=True)
+
+
+def main():
+    for flujo in (sys.stdout, sys.stderr):
+        flujo.reconfigure(encoding="utf-8")
+    p = argparse.ArgumentParser(description="Índice de corrupción en España a partir de noticias")
+    sub = p.add_subparsers(required=True)
+
+    d = sub.add_parser("descargar", help="descarga noticias de una fuente")
+    d.add_argument("--fuente", choices=["gdelt", "guardian"], default="gdelt")
+    d.add_argument("--desde", type=_fecha, required=True)
+    d.add_argument("--hasta", type=_fecha, default=date.today())
+    d.set_defaults(f=cmd_descargar)
+
+    s = sub.add_parser("serie", help="descarga la serie de volumen y tono de GDELT")
+    s.add_argument("--desde", type=_fecha, default=gdelt.INICIO_ARCHIVO)
+    s.add_argument("--hasta", type=_fecha, default=date.today())
+    s.set_defaults(f=cmd_serie)
+
+    pu = sub.add_parser("puntuar", help="calcula la gravedad de las noticias pendientes")
+    pu.add_argument("--puntuador", choices=list(puntuacion.PUNTUADORES))
+    pu.add_argument("--limite", type=int)
+    pu.add_argument("--repuntuar", action="store_true")
+    pu.set_defaults(f=cmd_puntuar)
+
+    i = sub.add_parser("indice", help="muestra el índice en la terminal")
+    i.add_argument("--granularidad", choices=["mes", "anio"], default="mes")
+    i.set_defaults(f=cmd_indice)
+
+    ac = sub.add_parser("actualizar", help="descarga lo nuevo, completa histórico y puntúa")
+    ac.set_defaults(f=cmd_actualizar)
+
+    sv = sub.add_parser("servir", help="arranca el dashboard web")
+    sv.add_argument("--puerto", type=int, default=8000)
+    sv.add_argument("--host", default="127.0.0.1")
+    sv.set_defaults(f=cmd_servir)
+
+    a = p.parse_args()
+    a.f(a)
+
+
+if __name__ == "__main__":
+    main()
