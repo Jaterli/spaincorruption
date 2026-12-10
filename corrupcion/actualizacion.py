@@ -23,7 +23,7 @@ import time
 import traceback
 from datetime import date, datetime, timedelta, timezone
 
-from . import config, historias, partidos, puntuacion
+from . import config, historias, partidos, puntuacion, resumenes
 from .db import (conexion, guardar_anuales, guardar_fichero_gkg, guardar_meta, insertar_noticias,
                  leer_meta, recalcular_serie_gkg)
 from .fuentes import cgpj, gdelt, gkg, guardian, indices, rss
@@ -169,6 +169,11 @@ def _clasificar_partidos(con, log):
         partidos.clasificar_pendientes(con, max_peticiones=int(config.get("PARTIDOS_PETICIONES", 4)), log=log)
     except Exception:
         log("Partidos: error\n" + traceback.format_exc())
+    # Resumen propio de los casos recientes (sección de últimas noticias), con el mismo modelo
+    try:
+        resumenes.resumir_pendientes(con, max_peticiones=int(config.get("RESUMENES_PETICIONES", 2)), log=log)
+    except Exception:
+        log("Resúmenes: error\n" + traceback.format_exc())
 
 
 def actualizar_series_anuales(con, log=print):

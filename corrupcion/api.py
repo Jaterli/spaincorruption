@@ -2,9 +2,11 @@ import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Query, Request, Response
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import actualizacion, config, indice
+from . import actualizacion, config, indice, ultimas
+from . import paginas
 from .config import RAIZ
 from .db import cerrar, conexion, leer_meta
 from .fuentes.gdelt import INICIO_ARCHIVO
@@ -157,6 +159,36 @@ def noticias(periodo: str | None = None, min_gravedad: float = 1, q: str | None 
 
 
 SITIO = "https://spaincorruption.jaterli.com"
+
+
+# ---------- Últimas noticias ----------
+@app.get("/api/ultimas")
+def api_ultimas(orden: str = Query("recientes", pattern="^(recientes|difundidos)$"), limite: int = Query(60, ge=1, le=200)):
+    with conexion() as con:
+        return ultimas.casos(con, orden, limite)
+
+
+@app.get("/ultimas-noticias", include_in_schema=False)
+def ultimas_sin_barra():
+    return RedirectResponse("/ultimas-noticias/", status_code=301)
+
+
+@app.get("/ultimas-noticias/", include_in_schema=False, response_class=HTMLResponse)
+def pagina_ultimas(orden: str = Query("recientes", pattern="^(recientes|difundidos)$")):
+    """Se genera en cada visita (cambia cada 15 minutos): los buscadores ven los casos en el HTML"""
+    with conexion() as con:
+        casos = ultimas.casos(con, orden)
+    html = paginas.ultimas(casos, orden, SITIO)
+    # La caché del proxy/navegador, corta: la página cambia con cada actualización
+    return HTMLResponse(html, headers={"Cache-Control": "public, max-age=300"})
+
+
+@app.get("/ultimas-noticias/feed.xml", include_in_schema=False)
+def feed_ultimas():
+    with conexion() as con:
+        casos = ultimas.casos(con, "recientes", 50)
+    return Response(paginas.feed(casos, SITIO), media_type="application/rss+xml",
+                    headers={"Cache-Control": "public, max-age=900"})
 # Páginas legales: fecha de su última revisión (frontend/src/legal/textos.tsx)
 LEGALES = {"/aviso-legal/": "2026-12-10", "/privacidad/": "2026-12-10", "/cookies/": "2026-12-10"}
 
@@ -166,11 +198,13 @@ def sitemap():
     """Para los buscadores: la portada cambia con cada actualización de los datos"""
     with conexion() as con:
         ultima = leer_meta(con, "ultima_actualizacion")
-    paginas = [("/", (ultima or "")[:10], "daily", "1.0")] + [(r, f, "yearly", "0.3") for r, f in LEGALES.items()]
+    hoy = (ultima or "")[:10]
+    entradas = [("/", hoy, "daily", "1.0"), ("/ultimas-noticias/", hoy, "hourly", "0.9")] + \
+        [(r, f, "yearly", "0.3") for r, f in LEGALES.items()]
     urls = "".join(
         f"<url><loc>{SITIO}{ruta}</loc>{f'<lastmod>{fecha}</lastmod>' if fecha else ''}"
         f"<changefreq>{freq}</changefreq><priority>{prio}</priority></url>"
-        for ruta, fecha, freq, prio in paginas)
+        for ruta, fecha, freq, prio in entradas)
     xml = f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>'
     return Response(xml, media_type="application/xml", headers={"Cache-Control": "public, max-age=3600"})
 

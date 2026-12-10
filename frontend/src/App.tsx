@@ -14,6 +14,7 @@ import { MediosPanel } from "./paneles/MediosPanel";
 import { Metodologia } from "./paneles/Metodologia";
 import { NoticiasPanel } from "./paneles/NoticiasPanel";
 import { PartidosPanel } from "./paneles/PartidosPanel";
+import { UltimasPanel } from "./paneles/UltimasPanel";
 import { PANELES } from "./paneles/textos";
 
 interface Datos {
@@ -78,6 +79,7 @@ export function App() {
         <Filtros granularidad={granularidad} fuente={fuente}
           onGranularidad={(g) => { setGranularidad(g); setPeriodo(null); }} onFuente={setFuente} />
         {datos && <Kpis resumen={datos.resumen} serie={datos.serie} enCurso={datos.enCurso} />}
+        <UltimasPanel />
         {(error || (datos && !hayDatos && !datos.resumen.total)) && (
           <div className="mb-4 rounded-xl bg-superficie-1 p-5">
             <h2 className="text-[17px] font-bold">Estamos preparando los datos</h2>

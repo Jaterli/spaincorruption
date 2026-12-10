@@ -55,6 +55,16 @@ CREATE TABLE IF NOT EXISTS casos_partido (
     clasificado TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Resumen propio de cada caso reciente, redactado por IA (resumenes.py): la sección de
+-- últimas noticias muestra este texto y cita los medios, en vez de copiar sus titulares
+CREATE TABLE IF NOT EXISTS casos_resumen (
+    historia  TEXT PRIMARY KEY,
+    resumen   TEXT NOT NULL,
+    gravedad  REAL,
+    modelo    TEXT NOT NULL,
+    creado    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Estado de las actualizaciones automáticas (clave/valor)
 CREATE TABLE IF NOT EXISTS meta (
     clave TEXT PRIMARY KEY,

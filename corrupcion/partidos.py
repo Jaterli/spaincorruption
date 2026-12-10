@@ -121,7 +121,7 @@ def _gemini(modelo, texto):
     return "".join(p.get("text", "") for p in partes if not p.get("thought"))
 
 
-def _compatible_openai(proveedor, modelo, texto):
+def _compatible_openai(proveedor, modelo, texto, esquema, nombre):
     url, variable = COMPATIBLES_OPENAI[proveedor]
     clave = config.get(variable)
     if not clave:
@@ -134,7 +134,7 @@ def _compatible_openai(proveedor, modelo, texto):
         **({"reasoning_effort": esfuerzo} if esfuerzo else {}),
         "messages": [{"role": "user", "content": texto}],
         "response_format": {"type": "json_schema",
-                            "json_schema": {"name": "partidos", "strict": True, "schema": ESQUEMA}},
+                            "json_schema": {"name": nombre, "strict": True, "schema": esquema}},
     })
     if r.status_code == 429:
         raise CuotaAgotada(r.text[:300])
@@ -145,21 +145,26 @@ def _compatible_openai(proveedor, modelo, texto):
     return eleccion["message"]["content"]
 
 
-def clasificar_lote(titulos, modelo=None):
-    """[(fecha, titular), ...] -> [[partidos], ...] en el mismo orden."""
-    proveedor, _, nombre = (modelo or modelo_configurado()).partition(":")
-    lineas = "\n".join(f"{i}. [{f}] {t}" for i, (f, t) in enumerate(titulos, 1))
-    texto = PROMPT.format(partidos=", ".join(PARTIDOS), titulares=lineas)
+def pedir_json(texto, esquema, nombre, modelo=None) -> dict:
+    """Pide al modelo configurado (PARTIDOS_MODELO) una respuesta JSON con ese esquema"""
+    proveedor, _, modelo = (modelo or modelo_configurado()).partition(":")
     if proveedor == "gemini":
-        bruto = _gemini(nombre, texto)
+        bruto = _gemini(modelo, texto)
     elif proveedor in COMPATIBLES_OPENAI:
-        bruto = _compatible_openai(proveedor, nombre, texto)
+        bruto = _compatible_openai(proveedor, modelo, texto, esquema, nombre)
     else:
         raise ValueError(f"proveedor desconocido en PARTIDOS_MODELO: {proveedor!r}")
     m = re.search(r"\{.*\}", bruto, re.S)
     if not m:
         raise ValueError("la respuesta no contiene JSON")
-    respuesta = {int(e["i"]): e.get("p") or [] for e in json.loads(m.group(0))["r"]}
+    return json.loads(m.group(0))
+
+
+def clasificar_lote(titulos, modelo=None):
+    """[(fecha, titular), ...] -> [[partidos], ...] en el mismo orden."""
+    lineas = "\n".join(f"{i}. [{f}] {t}" for i, (f, t) in enumerate(titulos, 1))
+    texto = PROMPT.format(partidos=", ".join(PARTIDOS), titulares=lineas)
+    respuesta = {int(e["i"]): e.get("p") or [] for e in pedir_json(texto, ESQUEMA, "partidos", modelo)["r"]}
     if len(respuesta) != len(titulos):
         raise ValueError(f"el modelo devolvió {len(respuesta)} respuestas para {len(titulos)} titulares")
     salida = []

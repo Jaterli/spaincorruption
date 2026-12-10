@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Plantillas que genera el servidor (corrupcion/paginas.py): también usan estas clases */
+@source "../../corrupcion/plantillas";
 
 /*
  * Colores: variables CSS que cambian con el tema del sistema (claro u oscuro). El tema de

@@ -33,6 +33,7 @@ function seo(): Plugin {
         `<meta name="theme-color" content="#f6f6f4" media="(prefers-color-scheme: light)">`,
         `<meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">`,
         `<link rel="icon" href="/favicon.svg" type="image/svg+xml">`,
+        `<link rel="alternate" type="application/rss+xml" title="Últimas noticias de corrupción" href="${SITIO}/ultimas-noticias/feed.xml">`,
         `<meta property="og:type" content="website">`,
         `<meta property="og:site_name" content="${esc(NOMBRE)}">`,
         `<meta property="og:locale" content="es_ES">`,

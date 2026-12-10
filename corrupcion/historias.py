@@ -19,7 +19,7 @@ import math
 from collections import Counter, defaultdict
 from datetime import timedelta
 
-from .texto import _VACIAS, normalizar
+from .texto import _VACIAS, clave_historia, normalizar
 
 VENTANA_DIAS = 3
 # Un grupo no abarca más de una semana: por transitividad, la cadena de un caso que dura meses
@@ -110,7 +110,7 @@ def grupos(filas, idf):
 
 def agrupar(con, desde=None, log=print):
     """Reagrupa las noticias relevantes desde `desde` (fecha; None = todas). Devuelve cuántas
-    noticias cambian de historia."""
+    noticias cambian de historia. Se puede repetir: el resultado es el mismo."""
     # El peso de cada palabra se calcula sobre todo el archivo: con una ventana corta, el nombre
     # del caso de la semana parecería una palabra común
     todos = con.execute("SELECT titulo FROM noticias WHERE relevante").fetchall()
@@ -121,11 +121,30 @@ def agrupar(con, desde=None, log=print):
         sql += " AND fecha >= %s"
         args.append(desde - timedelta(days=VENTANA_DIAS))
     filas = con.execute(sql + " ORDER BY fecha", args).fetchall()
-    final = grupos(filas, idf)
-    cambios = [(f["id"], final[f["historia"]]) for f in filas if final[f["historia"]] != f["historia"]]
+    # Se parte siempre de la clave original de cada titular (no de la ya agrupada): el resultado
+    # no depende de agrupaciones anteriores y se sabe qué variantes forman cada caso
+    base = [{**f, "historia": clave_historia(f["titulo"])} for f in filas]
+    final = grupos(base, idf)
+    cambios = [(f["id"], final[b["historia"]]) for f, b in zip(filas, base) if final[b["historia"]] != f["historia"]]
     if cambios:
         ids, hs = zip(*cambios)
         con.execute("""UPDATE noticias n SET historia = x.h
                        FROM unnest(%s::bigint[], %s::text[]) AS x(id, h) WHERE n.id = x.id""", [list(ids), list(hs)])
-    log(f"Historias: {len(cambios)} noticias unidas a otro caso parecido")
+    # El caso unido hereda los partidos de todas sus variantes: la más numerosa, que da la clave,
+    # puede no nombrar ningún cargo (y quedar «sin partido») aunque otra variante sí lo haga
+    grupos_unidos = defaultdict(set)
+    for h, rep in final.items():
+        if h != rep:
+            grupos_unidos[rep].add(h)
+    if grupos_unidos:
+        reps = list(grupos_unidos)
+        miembros = [sorted(grupos_unidos[r] | {r}) for r in reps]
+        con.execute("""
+            WITH g AS (SELECT r, m FROM unnest(%s::text[], %s::text[]) AS x(r, ms), unnest(string_to_array(ms, '\x1f')) AS m),
+                 u AS (SELECT g.r, array_agg(DISTINCT p ORDER BY p) AS partidos
+                       FROM g JOIN casos_partido c ON c.historia = g.m, unnest(c.partidos) AS p GROUP BY g.r)
+            UPDATE casos_partido c SET partidos = u.partidos
+            FROM u WHERE c.historia = u.r AND c.partidos IS DISTINCT FROM u.partidos""",
+            [reps, ["\x1f".join(ms) for ms in miembros]])
+    log(f"Historias: {len(cambios)} noticias cambian de caso")
     return len(cambios)

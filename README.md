@@ -212,6 +212,16 @@ Las claves (Gemini, Groq, Guardian) van en `.env` o en las variables de entorno 
 | Contraste | Panel con una gráfica por serie anual (noticias, CGPJ, IPC, Banco Mundial) sobre los mismos años. No se mezclan en un solo eje porque sus escalas no son comparables. |
 | Cobertura | % de los titulares de medios españoles del GKG de GDELT que pasan el filtro de corrupción, y su tono medio (el de GDELT). Está dividida entre el total, así que no depende de cuántos medios se lean cada día. No se usan los temas que asigna GDELT (`CORRUPTION`, `WB_832_ANTI_CORRUPTION`…): en una prueba, solo 2 de 50 artículos así etiquetados trataban de corrupción. |
 
+### Últimas noticias
+
+`/ultimas-noticias/` muestra los casos de los últimos 7 días (de «denuncia o investigación» en adelante, o publicados por 3 medios o más). La genera el servidor en cada visita (`corrupcion/paginas.py` y la plantilla Jinja2 `corrupcion/plantillas/ultimas.html`), así que los buscadores ven los casos en el HTML; usa la hoja de estilos de la web compilada, y Tailwind incluye sus clases porque `frontend/src/styles.css` declara la carpeta de plantillas como fuente.
+
+- **No copia los titulares**: cada caso lleva un resumen propio que redacta la IA (`corrupcion/resumenes.py`, mismo modelo que los partidos) a partir de sus titulares, con instrucciones de no añadir hechos y respetar la fase judicial. Se descarta el que se parece demasiado a un titular. Si el caso se agrava (de imputación a condena), se vuelve a redactar. La fase y los partidos que se muestran salen de las reglas y del clasificador, no del resumen.
+- **Cita los medios**: todos los que publicaron el caso, cada uno con enlace a su noticia.
+- Compartir (copiar enlace, WhatsApp, X) con enlaces normales, sin scripts de terceros; feed RSS en `/ultimas-noticias/feed.xml`; datos estructurados `ItemList`; en el sitemap como página horaria.
+- El servidor redacta los resúmenes nuevos cada 15 minutos (`RESUMENES_PETICIONES` peticiones de 20 casos); `python cli.py resumir` los hace de una vez. La portada enseña los 5 últimos (`/api/ultimas`).
+- Las noticias no se borran: el índice histórico las necesita. Lo que caduca es la sección, que solo muestra la última semana.
+
 ### Gobiernos y partidos
 
 - **Gobiernos** (`corrupcion/gobiernos.py`): fechas de toma de posesión y cese de cada presidente (BOE). La gráfica mensual los marca con bandas y bajo ella se da el índice medio de cada uno (carga de sus meses entre sus titulares). **Al investir un nuevo presidente hay que cerrar el último tramo y añadir el nuevo Gobierno.**

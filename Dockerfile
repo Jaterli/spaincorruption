@@ -4,6 +4,8 @@ WORKDIR /build/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend ./
+# Tailwind también lee las clases de las plantillas del servidor (@source en styles.css)
+COPY corrupcion/plantillas ../corrupcion/plantillas
 # vite.config.ts escribe en ../web
 RUN npm run build
 

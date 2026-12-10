@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Últimas noticias de corrupción en España · {{ nombre }}</title>
+<meta name="description" content="Los casos de corrupción que ha publicado la prensa española en los últimos 7 días, resumidos y con enlace a la noticia de cada medio. Se actualiza cada 15 minutos.">
+<link rel="canonical" href="{{ url }}">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="alternate" type="application/rss+xml" title="Últimas noticias de corrupción" href="{{ url }}feed.xml">
+<meta name="theme-color" content="#f6f6f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{ nombre }}">
+<meta property="og:locale" content="es_ES">
+<meta property="og:title" content="Últimas noticias de corrupción en España">
+<meta property="og:description" content="Los casos de corrupción de la última semana en la prensa española, resumidos y con los medios que los publicaron.">
+<meta property="og:url" content="{{ url }}">
+<meta property="og:image" content="{{ sitio }}/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="{{ sitio }}/og.png">
+{% for css in estilos %}
+<link rel="stylesheet" href="{{ css }}">
+{% endfor %}
+<script type="application/ld+json">{{ jsonld|safe }}</script>
+</head>
+<body>
+<div class="mx-auto min-h-screen max-w-[1180px] bg-superficie-0 px-[clamp(16px,4vw,48px)] pt-7 pb-16">
+  <main class="max-w-[820px]">
+    <a href="/" class="mb-[18px] inline-block text-sm no-underline">← {{ nombre }}</a>
+    <h1 class="mb-1 text-[28px] font-bold tracking-tight">Últimas noticias de corrupción</h1>
+    <p class="mb-3 text-texto-2">Los casos de corrupción que ha publicado la prensa española en los últimos 7 días, resumidos con nuestras palabras y con enlace a la noticia de cada medio. Se actualiza cada 15 minutos{% if actualizado %}; la noticia más reciente es del {{ actualizado|fecha_larga }}{% endif %}.</p>
+
+    <nav class="my-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm" aria-label="Orden">
+      <span class="text-texto-2">Ordenar por:</span>
+      <a href="./" {% if orden == "recientes" %}aria-current="page" class="font-semibold no-underline"{% endif %}>Más recientes</a>
+      <a href="?orden=difundidos" {% if orden == "difundidos" %}aria-current="page" class="font-semibold no-underline"{% endif %}>Más difundidos</a>
+      <a href="feed.xml" class="ml-auto text-texto-2">Suscribirse (RSS)</a>
+    </nav>
+
+    <p class="mb-5 border-l-[3px] border-eje pl-3 text-[13px] text-texto-2">
+      Los resúmenes los redacta automáticamente una IA a partir de los titulares de los medios citados, y pueden contener errores: la información original es la de cada medio. La fase y los partidos implicados salen de los titulares. Aparecer en una noticia no implica culpabilidad; rige la presunción de inocencia.
+    </p>
+
+    {% if not casos %}
+    <p class="rounded-xl bg-superficie-1 p-5">No hay casos nuevos en los últimos días. Vuelve más tarde.</p>
+    {% endif %}
+    <ol class="m-0 list-none space-y-3 p-0">
+      {% for c in casos %}
+      <li>
+        <article id="caso-{{ c.id }}" class="scroll-mt-4 rounded-xl bg-superficie-1 px-5 py-4 target:outline-2 target:outline-serie">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-texto-2">
+            <time datetime="{{ c.ultima.isoformat() }}">{{ c.ultima|fecha_larga }}</time>
+            <span class="rounded px-1.5 py-px font-semibold {% if c.gravedad >= 8 %}bg-texto text-superficie-1{% else %}border border-eje text-texto{% endif %}">{{ (c.fase or "mención")|capitalize }}</span>
+            {% for p in c.partidos %}
+            <span class="inline-flex items-center gap-1"><span class="inline-block size-2 rounded-full" style="background: {{ p|color_partido }}"></span>{{ "Otros" if p == "Otro" else p }}</span>
+            {% endfor %}
+          </div>
+          <h2 class="my-1.5 text-[17px]/snug font-bold">{{ c.resumen }}</h2>
+          <p class="m-0 text-[13px] text-texto-2">
+            {{ "Lo publicó" if c.medios == 1 else "Lo publicaron" }}
+            {% for e in c.enlaces[:8] %}{% if not loop.first %}<span class="mx-1 text-eje" aria-hidden="true">·</span>{% endif %}<a href="{{ e.url }}" target="_blank" rel="noopener" class="text-texto-2">{{ e.medio }}</a>{% endfor %}
+            {% if c.enlaces|length > 8 %}
+            <details class="mt-1 inline-block">
+              <summary class="cursor-pointer">y {{ c.enlaces|length - 8 }} medios más</summary>
+              {% for e in c.enlaces[8:] %}{% if not loop.first %}<span class="mx-1 text-eje" aria-hidden="true">·</span>{% endif %}<a href="{{ e.url }}" target="_blank" rel="noopener" class="text-texto-2">{{ e.medio }}</a>{% endfor %}
+            </details>
+            {% endif %}
+          </p>
+          {% set enlace = url ~ "#caso-" ~ c.id %}
+          <div class="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-texto-2">
+            <span>Compartir:</span>
+            <button type="button" data-copiar="{{ enlace }}" class="cursor-pointer text-texto-2 underline decoration-eje underline-offset-2 hover:text-texto">Copiar enlace</button>
+            <a href="https://wa.me/?text={{ (c.resumen ~ ' ' ~ enlace)|urlq }}" target="_blank" rel="noopener" class="text-texto-2">WhatsApp</a>
+            <a href="https://x.com/intent/post?text={{ c.resumen|urlq }}&amp;url={{ enlace|urlq }}" target="_blank" rel="noopener" class="text-texto-2">X</a>
+          </div>
+        </article>
+      </li>
+      {% endfor %}
+    </ol>
+  </main>
+
+  <footer class="mt-12 border-t border-rejilla pt-5 text-[13px]/relaxed text-texto-2">
+    <p class="mb-3.5 max-w-[760px]">Este índice mide la corrupción que aparece en las noticias, no la corrupción real. Los titulares son los que publicaron los medios: aparecer en ellos no implica culpabilidad, y rige la presunción de inocencia.</p>
+    <div class="flex flex-col items-start gap-x-8 gap-y-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      <p class="m-0">Un proyecto de <a class="border-b border-transparent text-texto-2 no-underline transition-colors hover:border-current hover:text-texto" href="https://jaterli.com" target="_blank" rel="noopener">Jaterli</a><span class="mx-2 text-eje" aria-hidden="true">·</span>Datos: GDELT, CGPJ, Transparency International y Banco Mundial</p>
+      <nav aria-label="Información legal">
+        <ul class="m-0 flex list-none flex-wrap items-center p-0">
+          <li><a href="/aviso-legal/" class="border-b border-transparent text-texto-2 no-underline transition-colors hover:border-current hover:text-texto">Aviso legal</a></li>
+          <li><span class="mx-2 text-eje" aria-hidden="true">·</span><a href="/privacidad/" class="border-b border-transparent text-texto-2 no-underline transition-colors hover:border-current hover:text-texto">Privacidad</a></li>
+          <li><span class="mx-2 text-eje" aria-hidden="true">·</span><a href="/cookies/" class="border-b border-transparent text-texto-2 no-underline transition-colors hover:border-current hover:text-texto">Cookies</a></li>
+        </ul>
+      </nav>
+    </div>
+  </footer>
+</div>
+<script>
+  // «Copiar enlace»: sin librerías ni servicios de terceros
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-copiar]");
+    if (!b) return;
+    navigator.clipboard.writeText(b.dataset.copiar).then(() => {
+      b.textContent = "Enlace copiado";
+      setTimeout(() => { b.textContent = "Copiar enlace"; }, 2000);
+    });
+  });
+</script>
+</body>
+</html>

@@ -9,6 +9,7 @@
   python cli.py anuales                           # CGPJ, IPC y Banco Mundial
   python cli.py puntuar [--puntuador gemini] [--limite 500] [--repuntuar]
   python cli.py agrupar [--desde 2026-01-01]      # une los titulares parecidos en un caso
+  python cli.py resumir [--dias 7]                # resumen de los casos recientes (IA)
   python cli.py partidos [--paralelo 6]           # partido implicado en cada caso (IA)
   python cli.py indice [--granularidad anio]
   python cli.py actualizar                         # lo mismo que hace el servidor cada día
@@ -19,7 +20,7 @@ import argparse
 import sys
 from datetime import date
 
-from corrupcion import actualizacion, historias, indice, partidos, puntuacion
+from corrupcion import actualizacion, historias, indice, partidos, puntuacion, resumenes
 from corrupcion.db import conexion, insertar_noticias
 from corrupcion.fuentes import gdelt, gkg_historico, guardian
 
@@ -59,6 +60,11 @@ def cmd_partidos(a):
 def cmd_agrupar(a):
     with conexion() as con:
         historias.agrupar(con, desde=a.desde)
+
+
+def cmd_resumir(a):
+    with conexion() as con:
+        resumenes.resumir_pendientes(con, dias=a.dias)
 
 
 def cmd_puntuar(a):
@@ -147,6 +153,10 @@ def main():
     ag = sub.add_parser("agrupar", help="une en un caso los titulares parecidos de la misma semana")
     ag.add_argument("--desde", type=_fecha, help="solo desde esta fecha (por defecto, todo el archivo)")
     ag.set_defaults(f=cmd_agrupar)
+
+    rs = sub.add_parser("resumir", help="redacta con IA el resumen de los casos recientes (últimas noticias)")
+    rs.add_argument("--dias", type=int, default=resumenes.DIAS)
+    rs.set_defaults(f=cmd_resumir)
 
     pa = sub.add_parser("partidos", help="clasifica con Gemini el partido implicado en cada caso")
     pa.add_argument("--max-peticiones", type=int, help="por defecto, hasta terminar o agotar la cuota")
