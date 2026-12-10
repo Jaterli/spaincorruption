@@ -128,3 +128,29 @@ pre { background: var(--surface-0); padding: 12px; border-radius: 8px; overflow:
 .multiples-partidos h3 { margin-bottom: 2px; }
 .mini { font-size: 11px; color: var(--text-secondary); margin: -4px 0 4px; min-height: 2.6em; }
 .sin-datos { font-size: 12px; color: var(--text-secondary); padding: 40px 0; text-align: center; border: 1px dashed var(--grid); border-radius: 8px; }
+
+/* ---------- Pie de página ---------- */
+.pie { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--grid); color: var(--text-secondary); font-size: 13px; line-height: 1.55; }
+.pie p { margin: 0; }
+.pie-aviso { max-width: 760px; margin-bottom: 14px !important; }
+.pie-fila { display: flex; flex-wrap: wrap; gap: 10px 32px; justify-content: space-between; align-items: center; }
+.pie .sep, .pie li + li::before { color: var(--axis); margin: 0 8px; }
+.pie ul { display: flex; flex-wrap: wrap; align-items: center; list-style: none; margin: 0; padding: 0; }
+.pie li + li::before { content: "·"; }
+.pie a { color: var(--text-secondary); text-decoration: none; border-bottom: 1px solid transparent; transition: color .15s, border-color .15s; }
+.pie a:hover, .pie a:focus-visible { color: var(--text-primary); border-bottom-color: currentColor; }
+.pie a[aria-current="page"] { color: var(--text-primary); font-weight: 600; }
+@media (max-width: 640px) { .pie-fila { flex-direction: column; align-items: flex-start; } }
+
+/* ---------- Páginas legales ---------- */
+.legal { max-width: 760px; }
+.legal .volver { display: inline-block; margin-bottom: 18px; font-size: 14px; text-decoration: none; }
+.legal h1 { margin-bottom: 6px; }
+.legal .resumen { color: var(--text-secondary); margin: 0 0 28px; }
+.legal h2 { font-size: 18px; margin: 28px 0 8px; }
+.legal p, .legal li { line-height: 1.6; }
+.legal ul { padding-left: 1.2em; }
+.legal li { margin-bottom: 4px; }
+.legal table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 8px 0; }
+.legal th, .legal td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+.legal th { color: var(--text-secondary); font-weight: 600; }

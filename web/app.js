@@ -408,7 +408,11 @@ async function cargarNoticias() {
     g.title = n.motivo || "";
     r.insertCell().appendChild(g);
     const f = r.insertCell(); f.className = "fecha"; f.textContent = n.fecha;
-    const a = document.createElement("a"); a.href = n.url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = n.titulo;
+    const a = document.createElement("a"); a.href = n.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    // Algunos medios meten el texto del artículo en el título de la página: se recorta
+    const largo = n.titulo.length > 200;
+    a.textContent = largo ? n.titulo.slice(0, 200).replace(/\s+\S*$/, "") + "…" : n.titulo;
+    if (largo) a.title = n.titulo;
     r.insertCell().appendChild(a);
     r.insertCell().textContent = n.fase || "";
     const md = r.insertCell(); md.className = "medio"; md.textContent = n.medio || "";
@@ -468,11 +472,16 @@ function pintarPartidos() {
   const maxY = Math.max(...lista.flatMap((p) => datos(p).map((d) => d.pct)));
   const cont = $("#g-partidos");
   cont.replaceChildren();
-  for (const p of lista) {
+  // Primero todas las casillas y después los gráficos: así cada uno mide el ancho de la
+  // cuadrícula ya colocada (dibujando uno a uno, los primeros medían un ancho provisional)
+  const graficos = lista.map((p) => {
     const caja = document.createElement("div");
     const h = document.createElement("h3"); h.textContent = NOMBRE_PARTIDO[p] || p;
     const g = document.createElement("div"); g.className = "grafico";
     caja.append(h, g); cont.appendChild(caja);
+    return [p, g];
+  });
+  for (const [p, g] of graficos) {
     const d = datos(p);
     grafLinea(g, d, {
       campo: "pct", alto: 150, maxY, nombre: `Casos con ${p} implicado`, fmt: (v) => `${num(v)} %`,

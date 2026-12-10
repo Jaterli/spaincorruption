@@ -215,6 +215,7 @@ corrupcion/
   api.py                  API FastAPI + servidor del dashboard
   db.py                   PostgreSQL (psycopg 3 + pool; crea el esquema al arrancar)
 web/                      dashboard (HTML + SVG, sin dependencias)
+  aviso-legal/, privacidad/, cookies/   páginas legales (HTML estático; mismo pie que la portada)
 ```
 
 ## Limitaciones conocidas
