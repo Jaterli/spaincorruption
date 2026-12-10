@@ -124,7 +124,7 @@ ESPANA = [
     r"\bnavarr", r"\beuskadi", r"\bpais vasco", r"\bvasc", r"\basturi", r"\bcantabr", r"\bextremadur",
     r"\bcastilla", r"\brioja", r"\bceuta", r"\bmelilla", r"\bbarcelona", r"\bsevilla", r"\bmalaga",
     r"\bbilbao", r"\bzaragoza", r"\balicante", r"\bmarbella", r"\bgranada", r"\bcordoba", r"\bvigo",
-    r"\bcadiz", r"\bhuelva", r"\balmeria", r"\bjaen\b", r"\btoledo", r"\bvalladolid", r"\bleon\b",
+    r"\bcadiz", r"\bhuelva", r"\balmeria", r"\bjaen\b", r"(?<!alejandro )\btoledo", r"\bvalladolid", r"\bleon\b",
     r"\bsalamanca", r"\bburgos", r"\bgirona", r"\btarragona", r"\blleida", r"\bcastello", r"\bbenidorm",
     r"\bsantander", r"\boviedo", r"\bgijon", r"\bpamplona", r"\blogrono", r"\bbadajoz", r"\bcaceres",
     r"\bcoruna", r"\bpontevedra", r"\blugo\b", r"\bourense", r"\bdonostia", r"\bsan sebastian", r"\bvitoria",

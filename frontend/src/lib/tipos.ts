@@ -98,5 +98,6 @@ export interface Noticia {
   noticias: number;
   medios: number;
   lista_medios: string[];
+  ultima?: string;
   total?: number;
 }

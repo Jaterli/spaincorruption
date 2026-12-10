@@ -6,12 +6,14 @@ import type { Noticia } from "../lib/tipos";
 import { Campo } from "./Cabecera";
 
 const POR_PAGINA = 20;
+const TITULOS = { graves: "Noticias más graves", recientes: "Noticias más recientes", difundidos: "Noticias más difundidas" };
 
 interface Props { periodo: string | null; onQuitarPeriodo: () => void }
 
 /** Casos de 20 en 20 (un caso por fila: el mismo titular en varios medios va junto) */
 export const NoticiasPanel = forwardRef<HTMLHeadingElement, Props>(function NoticiasPanel({ periodo, onQuitarPeriodo }, refTitulo) {
   const [minGravedad, setMinGravedad] = useState("8");
+  const [orden, setOrden] = useState<"graves" | "recientes" | "difundidos">("graves");
   const [texto, setTexto] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [filas, setFilas] = useState<Noticia[]>([]);
@@ -30,7 +32,7 @@ export const NoticiasPanel = forwardRef<HTMLHeadingElement, Props>(function Noti
     const yo = ++peticion.current;  // si llega antes la respuesta de una búsqueda anterior, se ignora
     setCargando(true);
     try {
-      const nuevas = await api<Noticia[]>("noticias", { periodo, min_gravedad: minGravedad, q: busqueda, limite: POR_PAGINA, desde });
+      const nuevas = await api<Noticia[]>("noticias", { periodo, min_gravedad: minGravedad, q: busqueda, orden, limite: POR_PAGINA, desde });
       if (yo !== peticion.current) return;
       setFilas((prev) => (desde ? [...prev, ...nuevas] : nuevas));
       const t = Number(nuevas[0]?.total);
@@ -39,7 +41,7 @@ export const NoticiasPanel = forwardRef<HTMLHeadingElement, Props>(function Noti
     } finally {
       if (yo === peticion.current) setCargando(false);
     }
-  }, [periodo, minGravedad, busqueda]);
+  }, [periodo, minGravedad, busqueda, orden]);
 
   useEffect(() => { void cargar(0); }, [cargar]);
 
@@ -50,7 +52,7 @@ export const NoticiasPanel = forwardRef<HTMLHeadingElement, Props>(function Noti
     <section className="mb-4 rounded-xl bg-superficie-1 px-5 py-[18px]">
       <div className="mb-1 flex items-baseline justify-between gap-3">
         <h2 ref={refTitulo} className="scroll-mt-4 text-[17px] font-bold">
-          {periodo ? `Noticias de ${etiquetaPeriodo(periodo, true)}` : "Noticias más graves"}
+          {periodo ? `Noticias de ${etiquetaPeriodo(periodo, true)}` : TITULOS[orden]}
         </h2>
         {periodo && <BotonEnlace onClick={onQuitarPeriodo}>Ver todos los periodos</BotonEnlace>}
       </div>
@@ -61,6 +63,14 @@ export const NoticiasPanel = forwardRef<HTMLHeadingElement, Props>(function Noti
             <option value="8">8 (condena)</option><option value="9">9 (firme)</option>
           </select>
         </Campo>
+        <Campo etiqueta="Ordenar por">
+          <select value={orden} onChange={(e) => setOrden(e.target.value as typeof orden)}
+            title="Más graves: gravedad y, a igualdad, los que publicaron más medios. Más recientes: la última noticia de cada caso. Más difundidos: cuántos medios lo publicaron.">
+            <option value="graves">Más graves</option>
+            <option value="recientes">Más recientes</option>
+            <option value="difundidos">Más difundidos</option>
+          </select>
+        </Campo>
         <Campo etiqueta="Buscar en el titular">
           <input type="search" className="min-w-60" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="p. ej. ERE, Gürtel, Koldo" />
         </Campo>
@@ -69,7 +79,7 @@ export const NoticiasPanel = forwardRef<HTMLHeadingElement, Props>(function Noti
         <thead><tr><th>Grav.</th><th>Fecha</th><th>Titular</th><th>Fase</th><th>Medios</th></tr></thead>
         <tbody>
           {!filas.length && !cargando && <tr><td colSpan={5}>No hay noticias con estos filtros.</td></tr>}
-          {filas.map((n) => <Fila key={n.url} n={n} />)}
+          {filas.map((n) => <Fila key={n.url} n={n} reciente={orden === "recientes"} />)}
         </tbody>
       </table>
       <div className="mt-4 flex flex-col items-center gap-2.5">
@@ -84,7 +94,7 @@ export const NoticiasPanel = forwardRef<HTMLHeadingElement, Props>(function Noti
   );
 });
 
-function Fila({ n }: { n: Noticia }) {
+function Fila({ n, reciente }: { n: Noticia; reciente: boolean }) {
   // Algunos medios meten el texto del artículo en el título de la página: se recorta
   const largo = n.titulo.length > 200;
   const titulo = largo ? n.titulo.slice(0, 200).replace(/\s+\S*$/, "") + "…" : n.titulo;
@@ -97,7 +107,8 @@ function Fila({ n }: { n: Noticia }) {
           {num(n.gravedad)}
         </span>
       </td>
-      <td className="whitespace-nowrap tabular-nums">{n.fecha}</td>
+      {/* En «más recientes», la fecha de la última noticia del caso (la que manda en el orden) */}
+      <td className="whitespace-nowrap tabular-nums">{reciente && n.ultima ? n.ultima : n.fecha}</td>
       <td><a href={n.url} target="_blank" rel="noopener noreferrer" title={largo ? n.titulo : undefined}>{titulo}</a></td>
       <td>{n.fase ?? ""}</td>
       <td className="whitespace-nowrap text-texto-2">

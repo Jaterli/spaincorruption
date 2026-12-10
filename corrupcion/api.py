@@ -111,12 +111,23 @@ def medios(minimo: int = Query(300, ge=50, le=5000)):
         return indice.por_medio(con, minimo)
 
 
+# Valores fijos (no vienen del usuario): se pueden poner en la consulta
+ORDEN_NOTICIAS = {
+    "graves": "c.gravedad DESC, k.medios DESC, k.ultima DESC",
+    "recientes": "k.ultima DESC, c.gravedad DESC, k.medios DESC",
+    "difundidos": "k.medios DESC, k.noticias DESC, c.gravedad DESC, k.ultima DESC",
+}
+
+
 @app.get("/api/noticias")
 def noticias(periodo: str | None = None, min_gravedad: float = 1, q: str | None = Query(None, max_length=100),
-             limite: int = Query(50, ge=1, le=500), desde: int = Query(0, ge=0, le=100_000)):
+             limite: int = Query(50, ge=1, le=500), desde: int = Query(0, ge=0, le=100_000),
+             orden: str = Query("graves", pattern="^(graves|recientes|difundidos)$")):
     """Un caso por fila (las noticias con el mismo titular agrupadas): la más grave y, a
     igualdad, la primera publicada, con cuántas noticias y medios lo publicaron.
-    Paginado con limite/desde; cada fila lleva el total de casos con esos filtros."""
+    Paginado con limite/desde; cada fila lleva el total de casos con esos filtros.
+    orden: graves (gravedad, luego cuántos medios lo publicaron), recientes (última noticia
+    del caso) o difundidos (cuántos medios)."""
     filtros, args = ["relevante", "gravedad >= %s"], [min_gravedad]
     if periodo:
         filtros.append("to_char(fecha, 'YYYY-MM-DD') LIKE %s")
@@ -132,15 +143,15 @@ def noticias(periodo: str | None = None, min_gravedad: float = 1, q: str | None 
         ), caso AS (
             SELECT DISTINCT ON (historia) * FROM n ORDER BY historia, gravedad DESC, fecha, id
         ), cuenta AS (
-            SELECT historia, COUNT(*)::int AS noticias, COUNT(DISTINCT medio)::int AS medios,
+            SELECT historia, COUNT(*)::int AS noticias, COUNT(DISTINCT medio)::int AS medios, MAX(fecha) AS ultima,
                    (array_agg(DISTINCT medio))[1:15] AS lista_medios
             FROM n GROUP BY historia
         )
         SELECT c.titulo, c.url, c.fecha, c.medio, c.fuente, c.gravedad, c.fase, c.motivo, c.puntuador,
-               k.noticias, k.medios, k.lista_medios, COUNT(*) OVER ()::int AS total
+               k.noticias, k.medios, k.lista_medios, k.ultima, COUNT(*) OVER ()::int AS total
         FROM caso c JOIN cuenta k USING (historia)
         -- historia desempata: el orden debe ser estable para que las páginas no se solapen
-        ORDER BY c.gravedad DESC, c.fecha DESC, c.historia LIMIT %s OFFSET %s"""
+        ORDER BY {ORDEN_NOTICIAS[orden]}, c.historia LIMIT %s OFFSET %s"""
     with conexion() as con:
         return [dict(r) for r in con.execute(sql, args)]
 
