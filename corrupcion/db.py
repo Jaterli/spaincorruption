@@ -199,7 +199,8 @@ def guardar_fichero_gkg(con, momento, estado, est=None, noticias=0):
 
 def guardar_ficheros_gkg(con, filas):
     """Lote de ficheros de 15 min del histórico: (momento, total, corrupcion, suma_tono, noticias).
-    No toca los que ya estén (los del día a día mandan)."""
+    Sobrescribe los que ya estén: mismos datos y mismo criterio que el día a día, y así
+    repetir la importación aplica los cambios del filtro de corrupción."""
     if not filas:
         return
     m, t, c, s, n = (list(x) for x in zip(*filas))
@@ -208,7 +209,9 @@ def guardar_ficheros_gkg(con, filas):
            SELECT m, 'ok', t, c, s, n
            FROM unnest(%s::timestamptz[], %s::int[], %s::int[], %s::float8[], %s::int[])
                 AS x(m, t, c, s, n)
-           ON CONFLICT (momento) DO NOTHING""",
+           ON CONFLICT (momento) DO UPDATE SET estado = 'ok', total = EXCLUDED.total,
+               corrupcion = EXCLUDED.corrupcion, suma_tono = EXCLUDED.suma_tono,
+               noticias = EXCLUDED.noticias, procesado = now()""",
         [m, t, c, s, n],
     )
 

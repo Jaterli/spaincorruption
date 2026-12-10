@@ -150,7 +150,7 @@ El GKG diario solo recupera los últimos 7 días. Los años anteriores (2017–h
    docker compose exec web rm -r /tmp/gkg
    ```
 
-   Se puede repetir sin duplicar nada. No pisa los ficheros que ya procesó la app.
+   Se puede repetir sin duplicar nada. Si cambias el filtro de corrupción (`puntuacion.py`), repite la importación para recalcular la cobertura y ejecuta `python cli.py puntuar --repuntuar --puntuador keywords` para las noticias ya guardadas.
 
 ### Qué hace la app sola
 

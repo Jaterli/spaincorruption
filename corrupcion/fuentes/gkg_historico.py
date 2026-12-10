@@ -85,8 +85,9 @@ def _momento(valor: str) -> datetime:
 
 
 def importar(con, rutas, log=print, lote_ficheros=500):
-    """Carga los CSV exportados de la tabla de BigQuery. Se puede repetir sin duplicar:
-    los ficheros de 15 min y las URLs ya presentes se saltan (incluidos los del día a día)."""
+    """Carga los CSV exportados de la tabla de BigQuery. Se puede repetir sin duplicar: las
+    noticias ya presentes se saltan y los recuentos de cada fichero de 15 min se recalculan
+    (tras cambiar el filtro, repetir la importación y `cli.py puntuar --repuntuar`)."""
     csv.field_size_limit(sys.maxsize if sys.maxsize < 2**31 else 2**31 - 1)
     vistos, dias = set(), set()
     ficheros, noticias = [], []

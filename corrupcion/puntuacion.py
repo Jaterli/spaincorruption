@@ -43,6 +43,64 @@ MAX_RESUMEN = 300
 # Ruido frecuente: "corrupción de menores", deporte, etc.
 TERMINOS_RUIDO = [r"corrupcion de menores", r"datos corruptos", r"archivo corrupto"]
 
+# --- Noticias de otros países -----------------------------------------------------------
+# Los medios españoles publican mucha corrupción ajena (Argentina, Israel, Francia...). Un
+# titular que nombra otro país o a sus políticos se descarta, salvo que nombre también algo
+# español (país, partido, institución, comunidad, ciudad, empresa, caso conocido)
+EXTRANJERO = [
+    # Países y gentilicios (Latinoamérica: la mayor fuente de noticias ajenas en la prensa española)
+    r"\bargentin", r"\bmexic", r"\bperu\b", r"\bperuan", r"\bchile", r"\bcolombi", r"\bvenezol",
+    r"\bvenezuela", r"\becuador", r"\bbolivi", r"\bbrasil", r"\buruguay", r"\bparaguay", r"\bcuba\b",
+    r"\bcuban", r"\bguatemal", r"\bhondur", r"\bsalvador(en|an)", r"\bel salvador\b", r"\bnicaragu",
+    r"\bpanam", r"\bcosta ric", r"\bdominican", r"\bpuerto ric",
+    r"\bportugal", r"\bportugues", r"\bfran(cia|ca)\b", r"\bfrances(a|es)?\b", r"\bitalia", r"\balemania",
+    r"\baleman(a|es|as)?\b", r"\breino unido\b", r"\bbritanic", r"\bestados unidos\b", r"\beeuu\b",
+    r"\bee uu\b", r"\bnorteamerican", r"\brusia", r"\bruso(s)?\b", r"\bucrania", r"\bchina\b", r"\bchino(s)?\b",
+    r"\bisrael", r"\bmarruec", r"\bargelia", r"\bsudafric", r"\bnigeria", r"\bfilipin", r"\bindia\b",
+    r"\bpakistan", r"\bturqu", r"\bgrecia", r"\bgrieg", r"\bbulgari", r"\brumani", r"\bpolonia",
+    r"\bhungri", r"\bmalta\b", r"\bandorra", r"\bguinea ecuatorial", r"\bnueva york",
+    r"\bbelgica", r"\bholand", r"\bpaises bajos", r"\bsuiz", r"\baustria", r"\bcatar\b", r"\bqatar",
+    r"\barabia saudi", r"\biran\b", r"\bjapon", r"\bcorea", r"\bvietnam", r"\bindonesia", r"\bmalasia",
+    r"\bangola", r"\bkenia", r"\bsenegal", r"\begipto", r"\btunez",
+    # Personajes que solo aparecen en noticias de su país
+    r"\btrump\b", r"\bbiden\b", r"\bputin\b", r"\bzelenski", r"\bnetanyahu", r"\bbolsonaro", r"\blula\b",
+    r"\bmilei\b", r"\bkirchner", r"\bmaduro\b", r"\bboluarte", r"\bfujimori", r"\bbukele", r"\bamlo\b",
+    r"\bsheinbaum", r"\blopez obrador", r"\bsarkozy", r"\ble pen\b", r"\bberlusconi", r"\bxi jinping",
+    r"\bevo morales", r"\bcristina fernandez", r"\bpedro castillo", r"\bdina boluarte", r"\bnoboa\b",
+    r"\bgustavo petro", r"\bpetro\b", r"\bodebrecht",
+    # Instituciones con nombre propio de otros países
+    r"\bcorte suprema\b", r"\bsuprema corte\b", r"\bcongreso de (peru|colombia|chile|mexico|guatemala)",
+    r"\bfbi\b", r"\bcasa blanca\b", r"\bkremlin", r"\bdepartamento de justicia\b",
+]
+# Si el titular menciona España, una institución o un partido españoles, se queda
+ESPANA = [
+    r"\bespan", r"\bpp\b", r"\bpsoe\b", r"\bvox\b", r"\bpodemos\b", r"\bsumar\b", r"\bjunts\b", r"\berc\b",
+    r"\bpnv\b", r"\bbildu\b", r"\bciudadanos\b", r"\bgeneralitat", r"\bxunta\b", r"\bjunta de ",
+    r"\bayuntamiento", r"\bajuntament", r"\bconcello", r"\bdiputacio", r"\bcabildo", r"\bconsell\b",
+    r"\baudiencia nacional", r"\baudiencia provincial", r"\btribunal supremo", r"\bel supremo\b", r"\btsj",
+    r"\bguardia civil", r"\buco\b", r"\bpolicia nacional", r"\bmossos", r"\bertzaintza",
+    r"\bfiscalia anticorrupcion", r"\bmoncloa", r"\bcongreso de los diputados",
+    r"\bcasa real", r"\brey emerito", r"\bjuan carlos", r"\burdangarin", r"\binfanta",
+    r"\bkoldo", r"\bayuso\b", r"\bfeijoo", r"\bpuigdemont", r"\bsalvador illa", r"\bmoreno bonilla",
+    r"\bmonarquia", r"\bborbon",
+    # Empresas españolas (sobornos en el extranjero: siguen siendo corrupción española)
+    r"\bohl\b", r"\bacs\b", r"\biberdrola", r"\brepsol", r"\bbbva\b", r"\bbanco santander", r"\btelefonica",
+    r"\bindra\b", r"\bisolux", r"\bdefex", r"\bmercasa", r"\bisabel ii\b", r"\bcanal de isabel", r"\bsacyr",
+    r"\bferrovial", r"\bfcc\b", r"\bnaturgy", r"\bendesa", r"\bplus ultra", r"\bair europa", r"\babalos", r"\bcerdan", r"\bbegona gomez", r"\bpedro sanchez", r"\bpeinado\b",
+    r"\bandaluc", r"\bcatalu", r"\bcatalan", r"\bvalencia", r"\bmadrid", r"\bgalicia", r"\bgalleg",
+    r"\bbalear", r"\bmallorca", r"\bibiza", r"\bcanari", r"\btenerife", r"\bmurcia", r"\baragon",
+    r"\bnavarr", r"\beuskadi", r"\bpais vasco", r"\bvasc", r"\basturi", r"\bcantabr", r"\bextremadur",
+    r"\bcastilla", r"\brioja", r"\bceuta", r"\bmelilla", r"\bbarcelona", r"\bsevilla", r"\bmalaga",
+    r"\bbilbao", r"\bzaragoza", r"\balicante", r"\bmarbella", r"\bgranada", r"\bcordoba", r"\bvigo",
+    r"\bcadiz", r"\bhuelva", r"\balmeria", r"\bjaen\b", r"\btoledo", r"\bvalladolid", r"\bleon\b",
+    r"\bsalamanca", r"\bburgos", r"\bgirona", r"\btarragona", r"\blleida", r"\bcastello", r"\bbenidorm",
+    r"\bsantander", r"\boviedo", r"\bgijon", r"\bpamplona", r"\blogrono", r"\bbadajoz", r"\bcaceres",
+    r"\bcoruna", r"\bpontevedra", r"\blugo\b", r"\bourense", r"\bdonostia", r"\bsan sebastian", r"\bvitoria",
+    r"\blas palmas", r"\bpalma\b", r"\bestepona", r"\balcala", r"\bmostoles", r"\bfuenlabrada", r"\bleganes",
+    r"\bgurtel", r"\bpunica", r"\blezo\b", r"\bnoos\b", r"\bere\b", r"\beres\b", r"\bmascarillas",
+    r"\bpujol", r"\brato\b", r"\bbarcenas", r"\bzaplana", r"\bcamps\b", r"\bgrinan", r"\bchaves\b",
+]
+
 # --- Fase procesal (se toma la más alta encontrada) -----------------------------------
 FASES = [
     (9, "sentencia firme", [r"sentencia firme", r"condena firme", r"supremo confirma",
@@ -77,6 +135,8 @@ def puntuar_keywords(titulo: str, resumen: str = "") -> dict:
     t = normalizar(f"{titulo} {(resumen or '')[:MAX_RESUMEN]}")
     if _encuentra(TERMINOS_RUIDO, t) or not _encuentra(TERMINOS_CORRUPCION, t):
         return {"relevante": False, "gravedad": None, "fase": None, "motivo": "sin términos de corrupción"}
+    if _encuentra(EXTRANJERO, t) and not _encuentra(ESPANA, t):
+        return {"relevante": False, "gravedad": None, "fase": None, "motivo": "noticia de otro país"}
 
     base, fase = 1, "mención"
     for nivel, nombre, patrones in FASES:
