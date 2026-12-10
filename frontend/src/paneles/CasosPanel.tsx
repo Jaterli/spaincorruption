@@ -3,10 +3,11 @@ import { LineChart } from "../components/graficos/LineChart";
 import { Panel, Subtitulo } from "../components/Panel";
 import { num } from "../lib/formato";
 import type { PuntoSerie } from "../lib/tipos";
+import { PANELES } from "./textos";
 
 export function CasosPanel({ serie, alPulsar }: { serie: PuntoSerie[]; alPulsar: (d: PuntoSerie) => void }) {
   return (
-    <Panel titulo="Casos distintos y gravedad media" nota="Un mismo titular publicado en varios medios cuenta como un caso.">
+    <Panel titulo={PANELES.casos.titulo} nota={PANELES.casos.nota}>
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <div>
           <Subtitulo>Casos por periodo</Subtitulo>

@@ -16,7 +16,8 @@ export const NoticiasPanel = forwardRef<HTMLHeadingElement, Props>(function Noti
   const [busqueda, setBusqueda] = useState("");
   const [filas, setFilas] = useState<Noticia[]>([]);
   const [total, setTotal] = useState<number | null>(null);
-  const [cargando, setCargando] = useState(false);
+  // true de entrada: en el HTML prerenderizado no debe salir «No hay noticias» antes de cargarlas
+  const [cargando, setCargando] = useState(true);
   const peticion = useRef(0);
 
   // La búsqueda espera a que se deje de escribir

@@ -1,7 +1,7 @@
 import threading
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Query, Request
+from fastapi import FastAPI, Query, Request, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import actualizacion, config, indice
@@ -143,6 +143,25 @@ def noticias(periodo: str | None = None, min_gravedad: float = 1, q: str | None 
         ORDER BY c.gravedad DESC, c.fecha DESC, c.historia LIMIT %s OFFSET %s"""
     with conexion() as con:
         return [dict(r) for r in con.execute(sql, args)]
+
+
+SITIO = "https://spaincorruption.jaterli.com"
+# Páginas legales: fecha de su última revisión (frontend/src/legal/textos.tsx)
+LEGALES = {"/aviso-legal/": "2026-12-10", "/privacidad/": "2026-12-10", "/cookies/": "2026-12-10"}
+
+
+@app.get("/sitemap.xml", include_in_schema=False)
+def sitemap():
+    """Para los buscadores: la portada cambia con cada actualización de los datos"""
+    with conexion() as con:
+        ultima = leer_meta(con, "ultima_actualizacion")
+    paginas = [("/", (ultima or "")[:10], "daily", "1.0")] + [(r, f, "yearly", "0.3") for r, f in LEGALES.items()]
+    urls = "".join(
+        f"<url><loc>{SITIO}{ruta}</loc>{f'<lastmod>{fecha}</lastmod>' if fecha else ''}"
+        f"<changefreq>{freq}</changefreq><priority>{prio}</priority></url>"
+        for ruta, fecha, freq, prio in paginas)
+    xml = f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>'
+    return Response(xml, media_type="application/xml", headers={"Cache-Control": "public, max-age=3600"})
 
 
 # html=True: sirve index.html en "/" y atiende también HEAD (monitores, buscadores, curl -I)

@@ -4,6 +4,7 @@ import { Panel } from "../components/Panel";
 import { Tabla } from "../components/Tabla";
 import { completar, num } from "../lib/formato";
 import type { FilaContraste } from "../lib/tipos";
+import { PANELES } from "./textos";
 
 /** Desde el primer año con noticias o datos del CGPJ: los índices internacionales empiezan en 1996 y aplastarían el resto */
 export function recortarContraste(filas: FilaContraste[]) {
@@ -24,8 +25,7 @@ const GRAFICOS: [keyof FilaContraste, string, string, (d: FilaContraste) => Fila
 export function ContrastePanel({ filas }: { filas: FilaContraste[] }) {
   if (!filas.length) return null;
   return (
-    <Panel id="panel-contraste" titulo="Noticias frente a datos oficiales"
-      nota="¿El ruido en los medios se corresponde con procesos judiciales reales y con lo que miden los índices internacionales? Datos anuales; cada gráfico tiene su propia escala."
+    <Panel id="panel-contraste" titulo={PANELES.contraste.titulo} nota={PANELES.contraste.nota}
       tabla={() => (
         <Tabla cabeceras={["Año", "Índice noticias", "Procesados (CGPJ)", "Condenas (CGPJ)", "Absoluciones (CGPJ)", "IPC (TI)", "Control corrupción (BM)"]}
           filas={[...filas].reverse().map((d) => [d.periodo, num(d.indice, 1), num(d.procesados), num(d.condenas),

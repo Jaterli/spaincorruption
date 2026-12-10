@@ -12,7 +12,7 @@ export function Cabecera({ estado }: { estado: Estado | null }) {
     <header>
       <h1 className="mb-1 text-[28px] font-bold tracking-tight">Índice de corrupción en España</h1>
       <p className="mb-3 text-texto-2">
-        Calculado a partir de noticias: cuántos casos se publican y lo graves que son. <a href="#metodo">Cómo se calcula</a>
+        Cuánta corrupción publica la prensa española, mes a mes desde 2019: casos y su gravedad, partidos implicados, enfoque de cada medio y comparación con los datos del CGPJ. <a href="#metodo">Cómo se calcula</a>
       </p>
       {texto && <p className="m-0 text-xs text-texto-2">{texto}</p>}
     </header>

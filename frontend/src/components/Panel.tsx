@@ -54,6 +54,13 @@ export const Boton = ({ children, onClick, disabled }: { children: ReactNode; on
   </button>
 );
 
+/** Panel mientras llegan los datos: título y explicación (van en el HTML prerenderizado) y el hueco del gráfico */
+export const PanelCargando = ({ titulo, nota, alto }: { titulo: ReactNode; nota: ReactNode; alto: number }) => (
+  <Panel titulo={titulo} nota={nota}>
+    <div className="animate-pulse rounded-lg bg-rejilla/40" style={{ height: alto }} aria-hidden="true" />
+  </Panel>
+);
+
 /** Título pequeño de un gráfico dentro de un panel */
 export const Subtitulo = ({ children }: { children: ReactNode }) => (
   <h3 className="mb-1.5 text-[13px] font-semibold text-texto-2">{children}</h3>

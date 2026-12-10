@@ -62,6 +62,14 @@ npm run build    # compila en ../web: después, python cli.py servir la sirve en
 - Paneles de la portada en `src/paneles/`; páginas legales en `src/legal/textos.tsx`.
 - Los ficheros compilados llevan una huella en el nombre y se guardan en caché un año; los HTML, nunca (`corrupcion/api.py`).
 
+### SEO
+
+- **HTML prerenderizado**: `npm run build` compila también un renderizador para Node (`src/prerender.tsx`) y `scripts/prerender.mjs` mete en cada HTML su contenido (título, introducción, los paneles con su explicación mientras cargan los datos, metodología, pie y los textos legales completos). Los buscadores y las vistas previas de las redes lo ven sin ejecutar JavaScript; en el navegador, React lo reutiliza (`hydrateRoot`).
+- **Metadatos** (`src/seo.ts`, insertados por `vite.config.ts` en el `<!--SEO-->` de cada HTML): título, descripción, canónica, Open Graph y tarjeta de X con `public/og.png` (1200×630).
+- **Datos estructurados** en la portada: `WebSite` y `Dataset` (schema.org), para Google Dataset Search, con la API JSON como distribución.
+- `public/robots.txt`, `public/favicon.svg` y `/sitemap.xml`, que genera la API con la fecha de la última actualización de los datos.
+- Tras desplegar: dar de alta el dominio en Google Search Console y Bing Webmaster Tools y enviar `https://spaincorruption.jaterli.com/sitemap.xml`.
+
 ## Uso
 
 ```powershell

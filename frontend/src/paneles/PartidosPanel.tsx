@@ -4,6 +4,7 @@ import { Tabla } from "../components/Tabla";
 import { num } from "../lib/formato";
 import { colorPartido, nombrePartido, teñido } from "../lib/partidos";
 import type { AnioPartidos } from "../lib/tipos";
+import { PANELES } from "./textos";
 
 /** Años cerrados y partidos con al menos 20 casos, de más a menos */
 function preparar(partidos: AnioPartidos[]) {
@@ -28,8 +29,7 @@ export function PartidosPanel({ partidos }: { partidos: AnioPartidos[] }) {
   }));
   const maxY = Math.max(...lista.flatMap((p) => datos(p).map((d) => d.pct)));
   return (
-    <Panel id="panel-partidos" titulo="Partidos implicados en los casos"
-      nota={<>Porcentaje de los casos de corrupción de cada año cuyo titular presenta como <strong>implicado</strong> a cada partido: el de las personas o instituciones investigadas, acusadas o condenadas, no el que denuncia. Un caso puede implicar a varios partidos, y en la mayoría no se nombra ninguno. Lo clasifica una IA (GLM-5.3 Flash) leyendo el titular: en una muestra de 296 casos coincidió en el 92 % con una clasificación independiente hecha por otra IA (Claude); en la mayoría de las diferencias, uno de los dos prefirió dejar el caso sin partido. Mide presencia en las noticias, no culpabilidad: un partido que gobierna más instituciones tiene más ocasiones de aparecer. Todos los gráficos usan la misma escala.</>}
+    <Panel id="panel-partidos" titulo={PANELES.partidos.titulo} nota={PANELES.partidos.nota}
       tabla={() => (
         <Tabla cabeceras={["Año", "Casos", ...lista.map(nombrePartido)]}
           filas={[...anios].reverse().map((a) => [a.periodo, num(a.clasificados),

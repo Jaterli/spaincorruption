@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PanelCargando } from "./components/Panel";
 import { Pagina, Pie } from "./components/Pie";
 import { TooltipProvider } from "./components/Tooltip";
 import { api } from "./lib/api";
@@ -13,6 +14,7 @@ import { MediosPanel } from "./paneles/MediosPanel";
 import { Metodologia } from "./paneles/Metodologia";
 import { NoticiasPanel } from "./paneles/NoticiasPanel";
 import { PartidosPanel } from "./paneles/PartidosPanel";
+import { PANELES } from "./paneles/textos";
 
 interface Datos {
   resumen: Resumen;
@@ -81,6 +83,13 @@ export function App() {
             <h2 className="text-[17px] font-bold">Estamos preparando los datos</h2>
             <p>La primera descarga de noticias está en marcha. Vuelve a entrar dentro de un rato.</p>
           </div>
+        )}
+        {!datos && !error && (
+          // Mientras cargan (y en el HTML prerenderizado): títulos y explicaciones, sin saltos al llegar los datos
+          (["indice", "casos", "partidos", "medios", "contraste", "cobertura"] as const).map((k) => {
+            const p = PANELES[k];
+            return <PanelCargando key={k} titulo={p.titulo} nota={typeof p.nota === "function" ? p.nota(300) : p.nota} alto={p.alto} />;
+          })
         )}
         {datos && hayDatos && (
           <>

@@ -3,6 +3,7 @@ import { Aviso, Panel } from "../components/Panel";
 import { Tabla } from "../components/Tabla";
 import { etiquetaPeriodo, num } from "../lib/formato";
 import type { Estado, Gobierno, Granularidad, PuntoSerie } from "../lib/tipos";
+import { PANELES } from "./textos";
 
 interface Props {
   serie: PuntoSerie[];
@@ -17,8 +18,7 @@ export function IndicePanel({ serie, gobiernos, granularidad, estado, alPulsar }
     ? new Date(estado.historico_desde).toLocaleDateString("es-ES", { month: "long", year: "numeric" })
     : null;
   return (
-    <Panel id="panel-indice" titulo="Histórico del nivel de corrupción"
-      nota="100 = nivel medio de todo el periodo. Suma la gravedad de los casos de cada mes o año, la divide entre los titulares de prensa publicados ese periodo y la compara con esa media. Las bandas marcan cada Gobierno (en la vista mensual). Pulsa un punto para ver sus noticias. El mes o año en curso se añade cuando termina."
+    <Panel id="panel-indice" titulo={PANELES.indice.titulo} nota={PANELES.indice.nota}
       tabla={() => (
         <Tabla cabeceras={["Periodo", "Índice", "Casos", "Noticias", "Gravedad media", "Condenas (≥8)", "Titulares (GKG)"]}
           filas={[...serie].reverse().map((d) => [etiquetaPeriodo(d.periodo, true), num(d.indice, 1), num(d.historias),

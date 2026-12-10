@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEfectoDeDiseño } from "../lib/efecto";
 
 /** Fila del cuadro: valor, etiqueta y clave (true = color de la serie; una cadena = ese color, en punto) */
 export type FilaTip = [valor: string, etiqueta: string, clave?: boolean | string];
@@ -23,7 +24,7 @@ export function TooltipProvider({ children }: { children: ReactNode }) {
   const ocultar = useCallback(() => setContenido(null), []);
   const valor = useMemo(() => ({ mostrar, ocultar }), [mostrar, ocultar]);
 
-  useLayoutEffect(() => {
+  useEfectoDeDiseño(() => {
     const el = caja.current;
     if (!el || !contenido) return;
     const r = el.getBoundingClientRect();
@@ -41,7 +42,7 @@ export function TooltipProvider({ children }: { children: ReactNode }) {
       {contenido && (
         <div ref={caja} role="status"
           className="pointer-events-none fixed z-10 min-w-[150px] rounded-lg border border-rejilla bg-superficie-1 px-2.5 py-2 text-xs text-texto shadow-[0_4px_16px_rgba(0,0,0,.12)]"
-          style={contenido.color ? ({ "--series-1": contenido.color } as React.CSSProperties) : undefined}>
+          style={contenido.color ? ({ "--series-1": contenido.color } as CSSProperties) : undefined}>
           <div className="mb-1 text-texto-2">{contenido.titulo}</div>
           {contenido.filas.map(([valor, etiqueta, clave], i) => (
             <div key={i} className="flex items-center gap-1.5">
