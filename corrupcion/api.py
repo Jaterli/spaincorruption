@@ -2,7 +2,6 @@ import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Query, Request
-from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import actualizacion, config, indice
@@ -105,9 +104,5 @@ def noticias(periodo: str | None = None, min_gravedad: float = 1, q: str | None 
         return [dict(r) for r in con.execute(" ".join(sql), args)]
 
 
-@app.get("/")
-def inicio():
-    return FileResponse(WEB / "index.html")
-
-
-app.mount("/", StaticFiles(directory=WEB), name="web")
+# html=True: sirve index.html en "/" y atiende también HEAD (monitores, buscadores, curl -I)
+app.mount("/", StaticFiles(directory=WEB, html=True), name="web")

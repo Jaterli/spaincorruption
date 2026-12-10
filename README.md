@@ -107,11 +107,18 @@ Mismo esquema que las demás apps del droplet:
    docker compose up -d --build
    docker compose exec web python cli.py probar-gdelt   # ¿responde GDELT desde la IP del droplet?
    ```
-4. **Certificado:** pídelo para `spaincorruption.jaterli.com` como para tus otros dominios (si tienes uno comodín `*.jaterli.com`, ya vale; cambia las rutas en el `.conf`).
-5. **Proxy:** copia `deploy/spaincorruption.jaterli.com.conf` a la carpeta de sitios del proxy y recarga:
+4. **Certificado** (método standalone: certbot en el host, con el proxy parado unos segundos; **afecta a todas las webs del droplet**). Antes, comprueba que el DNS ya apunta al droplet (`dig +short spaincorruption.jaterli.com`) y que el `nginx.conf` del proxy **todavía no** tiene el bloque de spaincorruption: si el certificado falla y el proxy arranca con ese bloque, no arranca ninguna web.
+   ```bash
+   docker stop nginx_reverse_proxy
+   certbot certonly --standalone -d spaincorruption.jaterli.com
+   docker start nginx_reverse_proxy
+   ```
+   Para la renovación automática, copia los `pre_hook`/`post_hook` que tengan tus otros dominios (`grep hook /etc/letsencrypt/renewal/*.conf`) y comprueba con `certbot renew --dry-run`.
+5. **Proxy:** el proxy usa un único `nginx.conf` con todos los sitios. Pega el contenido de `deploy/spaincorruption.jaterli.com.conf` dentro de `http { }`, junto a los demás, y recarga. Hazlo solo cuando existan el certificado (paso 4) y el contenedor `spaincorruption_web` (paso 3): si falta cualquiera de los dos, nginx no arranca.
    ```bash
    docker exec nginx_reverse_proxy nginx -t && docker exec nginx_reverse_proxy nginx -s reload
    ```
+   Si `nginx -t` falla, `nginx -s reload` no se ejecuta y el proxy sigue con la configuración anterior.
 
 ### Actualizaciones
 
