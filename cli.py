@@ -8,7 +8,7 @@
   python cli.py rss                               # titulares de hoy de los medios españoles
   python cli.py anuales                           # CGPJ, IPC y Banco Mundial
   python cli.py puntuar [--puntuador gemini] [--limite 500] [--repuntuar]
-  python cli.py partidos [--max-peticiones 50]    # partido implicado en cada caso (Gemini)
+  python cli.py partidos [--paralelo 6]           # partido implicado en cada caso (IA)
   python cli.py indice [--granularidad anio]
   python cli.py actualizar                         # lo mismo que hace el servidor cada día
   python cli.py probar-gdelt                       # ¿responde GDELT desde esta IP?
@@ -51,7 +51,7 @@ def cmd_importar_gkg(a):
 
 def cmd_partidos(a):
     with conexion() as con:
-        partidos.clasificar_pendientes(con, max_peticiones=a.max_peticiones,
+        partidos.clasificar_pendientes(con, max_peticiones=a.max_peticiones, paralelo=a.paralelo,
                                        log=lambda m: print(m, flush=True))
 
 
@@ -140,6 +140,7 @@ def main():
 
     pa = sub.add_parser("partidos", help="clasifica con Gemini el partido implicado en cada caso")
     pa.add_argument("--max-peticiones", type=int, help="por defecto, hasta terminar o agotar la cuota")
+    pa.add_argument("--paralelo", type=int, help="lotes a la vez (por defecto PARTIDOS_PARALELO, o 1)")
     pa.set_defaults(f=cmd_partidos)
 
     i = sub.add_parser("indice", help="muestra el índice en la terminal")

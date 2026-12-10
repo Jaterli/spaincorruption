@@ -1,4 +1,4 @@
-"""Partido implicado en cada caso de corrupción, clasificado por IA (Gemini).
+"""Partido implicado en cada caso de corrupción, clasificado por IA (PARTIDOS_MODELO).
 
 Que un titular nombre a un partido no lo implica: en «El PP acusa al Gobierno de
 corrupción» el PP es quien acusa. Por eso no se usan palabras clave: un modelo lee cada
@@ -14,7 +14,9 @@ Tabla casos_partido: historia -> partidos implicados ({} = ninguno identificable
 """
 import json
 import re
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import requests
 
@@ -77,25 +79,87 @@ def _normalizar_partido(p: str):
     return ALIAS.get(p.lower(), "Otro" if p else None)
 
 
-def clasificar_lote(titulos):
-    """[(fecha, titular), ...] -> [[partidos], ...] en el mismo orden."""
+# Esquema de la respuesta, para los modelos que lo admiten (API compatible con OpenAI)
+ESQUEMA = {
+    "type": "object", "additionalProperties": False, "required": ["r"],
+    "properties": {"r": {"type": "array", "items": {
+        "type": "object", "additionalProperties": False, "required": ["i", "p"],
+        "properties": {"i": {"type": "integer"},
+                       "p": {"type": "array", "items": {"type": "string", "enum": PARTIDOS}}}}}},
+}
+COMPATIBLES_OPENAI = {
+    # Inferencia serverless de DigitalOcean (Model Access Key)
+    "do": ("https://inference.do-ai.run/v1/chat/completions", "DO_MODEL_ACCESS_KEY"),
+    "groq": ("https://api.groq.com/openai/v1/chat/completions", "GROQ_API_KEY"),
+}
+
+
+def modelo_configurado() -> str:
+    """PARTIDOS_MODELO, p. ej. "do:glm-5.3-flash@medium" o "gemini:gemini-3.5-flash" (tras la @, el
+    esfuerzo de razonamiento). Sin ella, el Gemini de GEMINI_MODEL."""
+    return config.get("PARTIDOS_MODELO") or "gemini:" + config.get("GEMINI_MODEL", "gemini-3.5-flash")
+
+
+def disponible() -> bool:
+    proveedor = modelo_configurado().partition(":")[0]
+    clave = "GEMINI_API_KEY" if proveedor == "gemini" else COMPATIBLES_OPENAI.get(proveedor, (None, ""))[1]
+    return bool(config.get(clave))
+
+
+def _gemini(modelo, texto):
     clave = config.get("GEMINI_API_KEY")
     if not clave:
         raise RuntimeError("Falta GEMINI_API_KEY en .env")
-    modelo = config.get("GEMINI_MODEL", "gemini-3.5-flash")
-    lineas = "\n".join(f"{i}. [{f}] {t}" for i, (f, t) in enumerate(titulos, 1))
-    cuerpo = {
-        "contents": [{"parts": [{"text": PROMPT.format(partidos=", ".join(PARTIDOS), titulares=lineas)}]}],
-        "generationConfig": {"responseMimeType": "application/json", "temperature": 0},
-    }
     r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent",
-                      headers={"x-goog-api-key": clave}, json=cuerpo, timeout=180)
+                      headers={"x-goog-api-key": clave}, timeout=180, json={
+                          "contents": [{"parts": [{"text": texto}]}],
+                          "generationConfig": {"responseMimeType": "application/json", "temperature": 0}})
     if r.status_code == 429:
         raise CuotaAgotada(r.text[:300])
     r.raise_for_status()
-    texto = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-    texto = re.sub(r"^```(json)?|```$", "", texto.strip()).strip()
-    respuesta = {e["i"]: e.get("p") or [] for e in json.loads(texto)["r"]}
+    partes = r.json()["candidates"][0]["content"]["parts"]
+    return "".join(p.get("text", "") for p in partes if not p.get("thought"))
+
+
+def _compatible_openai(proveedor, modelo, texto):
+    url, variable = COMPATIBLES_OPENAI[proveedor]
+    clave = config.get(variable)
+    if not clave:
+        raise RuntimeError(f"Falta {variable} en .env")
+    modelo, _, esfuerzo = modelo.partition("@")
+    r = requests.post(url, headers={"Authorization": f"Bearer {clave}"}, timeout=600, json={
+        "model": modelo,
+        # Los modelos que razonan (GLM) gastan buena parte en pensar antes de responder
+        "max_tokens": 16000,
+        **({"reasoning_effort": esfuerzo} if esfuerzo else {}),
+        "messages": [{"role": "user", "content": texto}],
+        "response_format": {"type": "json_schema",
+                            "json_schema": {"name": "partidos", "strict": True, "schema": ESQUEMA}},
+    })
+    if r.status_code == 429:
+        raise CuotaAgotada(r.text[:300])
+    r.raise_for_status()
+    eleccion = r.json()["choices"][0]
+    if eleccion.get("finish_reason") != "stop":
+        raise ValueError(f"respuesta incompleta (finish_reason={eleccion.get('finish_reason')})")
+    return eleccion["message"]["content"]
+
+
+def clasificar_lote(titulos, modelo=None):
+    """[(fecha, titular), ...] -> [[partidos], ...] en el mismo orden."""
+    proveedor, _, nombre = (modelo or modelo_configurado()).partition(":")
+    lineas = "\n".join(f"{i}. [{f}] {t}" for i, (f, t) in enumerate(titulos, 1))
+    texto = PROMPT.format(partidos=", ".join(PARTIDOS), titulares=lineas)
+    if proveedor == "gemini":
+        bruto = _gemini(nombre, texto)
+    elif proveedor in COMPATIBLES_OPENAI:
+        bruto = _compatible_openai(proveedor, nombre, texto)
+    else:
+        raise ValueError(f"proveedor desconocido en PARTIDOS_MODELO: {proveedor!r}")
+    m = re.search(r"\{.*\}", bruto, re.S)
+    if not m:
+        raise ValueError("la respuesta no contiene JSON")
+    respuesta = {int(e["i"]): e.get("p") or [] for e in json.loads(m.group(0))["r"]}
     if len(respuesta) != len(titulos):
         raise ValueError(f"el modelo devolvió {len(respuesta)} respuestas para {len(titulos)} titulares")
     salida = []
@@ -143,8 +207,9 @@ def _con_reintentos(lote, log, intentos=4):
             time.sleep(espera)
 
 
-def clasificar_pendientes(con, max_peticiones=None, log=print):
-    """Clasifica los casos pendientes. Se para (sin perder lo hecho) al agotar la cuota."""
+def clasificar_pendientes(con, max_peticiones=None, log=print, paralelo=None):
+    """Clasifica los casos pendientes, `paralelo` lotes a la vez (PARTIDOS_PARALELO). Se para
+    (sin perder lo hecho) al agotar la cuota. Lo que falle queda pendiente para la próxima vez."""
     filas = pendientes(con)
     if not filas:
         return 0
@@ -153,29 +218,41 @@ def clasificar_pendientes(con, max_peticiones=None, log=print):
     if sin:
         _guardar(con, [f["historia"] for f in sin], [[] for _ in sin], "sin-cargo")
     filas = [f for f in filas if es_candidato(f["titulo"])]
-    pausa = float(config.get("LLM_PAUSA", 4))
-    modelo = config.get("GEMINI_MODEL", "gemini-3.5-flash")
-    hechas, peticiones = 0, 0
-    for k in range(0, len(filas), LOTE):
-        if max_peticiones is not None and peticiones >= max_peticiones:
-            break
-        lote = filas[k:k + LOTE]
-        try:
-            partidos = _con_reintentos(lote, log)
-        except CuotaAgotada as e:
-            log(f"Partidos: cuota de Gemini agotada tras {peticiones} peticiones; se sigue en la próxima ejecución ({e})")
-            break
-        except Exception as e:  # JSON inválido, respuesta incompleta, red...
-            log(f"Partidos: lote fallido ({e}); se reintentará")
-            peticiones += 1
-            time.sleep(pausa)
-            continue
-        _guardar(con, [f["historia"] for f in lote], partidos, modelo)
-        hechas += len(lote)
-        peticiones += 1
-        if peticiones % 10 == 0:
-            log(f"  partidos: {hechas}/{len(filas)} casos clasificados")
+    lotes = [filas[k:k + LOTE] for k in range(0, len(filas), LOTE)]
+    if max_peticiones is not None:
+        lotes = lotes[:max_peticiones]
+    paralelo = max(1, int(paralelo or config.get("PARTIDOS_PARALELO", 1)))
+    pausa = float(config.get("LLM_PAUSA", 4)) if paralelo == 1 else 0
+    modelo = modelo_configurado()
+    hechas, peticiones, parar = 0, 0, threading.Event()
+
+    def trabajo(lote):
+        if parar.is_set():
+            return lote, None
+        resultado = _con_reintentos(lote, log)
         time.sleep(pausa)
+        return lote, resultado
+
+    # Las peticiones van en hilos; las escrituras, en este (la conexión no se comparte)
+    with ThreadPoolExecutor(max_workers=paralelo) as ex:
+        for futuro in as_completed([ex.submit(trabajo, lote) for lote in lotes]):
+            peticiones += 1
+            try:
+                lote, partidos = futuro.result()
+            except CuotaAgotada as e:
+                if not parar.is_set():
+                    log(f"Partidos: cuota de {modelo} agotada; se sigue en la próxima ejecución ({e})")
+                parar.set()
+                continue
+            except Exception as e:  # JSON inválido, respuesta incompleta, red...
+                log(f"Partidos: lote fallido ({e}); queda pendiente")
+                continue
+            if partidos is None:
+                continue
+            _guardar(con, [f["historia"] for f in lote], partidos, modelo)
+            hechas += len(lote)
+            if peticiones % 10 == 0:
+                log(f"  partidos: {hechas}/{len(filas)} casos clasificados")
     log(f"Partidos: {hechas} casos clasificados con {modelo}, {len(sin)} sin cargo ni partido, "
         f"{len(filas) - hechas} pendientes")
     return hechas

@@ -150,8 +150,8 @@ def actualizar_gkg(log=print):
 
 def _clasificar_partidos(con, log):
     """Partido implicado de los casos nuevos (y, poco a poco, del histórico). Pocas
-    peticiones por ejecución para no agotar la cuota gratuita de Gemini."""
-    if not config.get("GEMINI_API_KEY"):
+    peticiones por ejecución (cuota gratuita de Gemini, coste de los de pago)."""
+    if not partidos.disponible():
         return
     try:
         partidos.clasificar_pendientes(con, max_peticiones=int(config.get("PARTIDOS_PETICIONES", 4)), log=log)
