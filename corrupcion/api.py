@@ -98,6 +98,12 @@ def partidos(granularidad: str = Query("anio", pattern="^(mes|anio)$"), fuente: 
         return indice.por_partido(con, granularidad, fuente)
 
 
+@app.get("/api/medios")
+def medios(minimo: int = Query(300, ge=50, le=5000)):
+    with conexion() as con:
+        return indice.por_medio(con, minimo)
+
+
 @app.get("/api/noticias")
 def noticias(periodo: str | None = None, min_gravedad: float = 1, q: str | None = Query(None, max_length=100),
              limite: int = Query(50, ge=1, le=500), desde: int = Query(0, ge=0, le=100_000)):

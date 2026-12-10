@@ -5,7 +5,7 @@ const NS = "http://www.w3.org/2000/svg";
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const num = (v, d = 0) => v == null ? "–" : Number(v).toLocaleString("es-ES", { maximumFractionDigits: d, minimumFractionDigits: d });
 
-const estado = { granularidad: "mes", fuente: "", periodo: null, serie: [], cobertura: [], contraste: [], gobiernos: [], partidos: [] };
+const estado = { granularidad: "mes", fuente: "", periodo: null, serie: [], cobertura: [], contraste: [], gobiernos: [], partidos: [], medios: null, todosMedios: false };
 
 async function api(ruta, params = {}) {
   const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== "" && v != null));
@@ -66,7 +66,11 @@ function mostrarTip(ev, titulo, filas) {
   t.className = "t"; t.textContent = titulo; tip.appendChild(t);
   for (const [valor, etiqueta, clave] of filas) {
     const f = document.createElement("div"); f.className = "fila";
-    if (clave) { const c = document.createElement("span"); c.className = "clave"; f.appendChild(c); }
+    if (clave) {
+      const c = document.createElement("span"); c.className = "clave";
+      if (typeof clave === "string") { c.classList.add("punto-clave"); c.style.background = clave; }
+      f.appendChild(c);
+    }
     const s = document.createElement("strong"); s.textContent = valor; f.appendChild(s);
     const l = document.createElement("span"); l.textContent = etiqueta; f.appendChild(l);
     tip.appendChild(f);
@@ -294,6 +298,12 @@ const TABLAS = {
       [...anios].reverse().map((a) => [a.periodo, num(a.clasificados),
         ...lista.map((p) => `${num(a.partidos[p] || 0)} (${num(100 * (a.partidos[p] || 0) / a.clasificados, 1)} %)`)]));
   },
+  medios: () => {
+    const { partidos } = estado.medios;
+    tabla($("#t-medios"), ["Medio", "Noticias", "PP − PSOE", ...partidos.map((p) => `${p} (dif.)`)],
+      mediosVisibles().map((d) => [d.medio, num(d.noticias), `${signo(d.inclinacion)} ± ${num(d.margen, 1)}`,
+        ...partidos.map((p) => d.partidos[p] ? `${signo(d.partidos[p].delta)} (${num(d.partidos[p].obs, 1)} %)` : "–")]));
+  },
   contraste: () => tabla($("#t-contraste"),
     ["Año", "Índice noticias", "Procesados (CGPJ)", "Condenas (CGPJ)", "Absoluciones (CGPJ)", "IPC (TI)", "Control corrupción (BM)"],
     [...estado.contraste].reverse().map((d) => [d.periodo, num(d.indice, 1), num(d.procesados), num(d.condenas), num(d.absoluciones), num(d.ipc), num(d.wgi, 1)])),
@@ -335,6 +345,7 @@ function pintarGraficos() {
   if (!$("#t-indice").hidden) pintarTabla("indice");
   pintarContraste();
   pintarPartidos();
+  pintarMedios();
 }
 
 function pintarContraste() {
@@ -471,6 +482,22 @@ function pintarGobiernos() {
   cont.appendChild(lista);
 }
 
+// ---------- Colores de partido (variables CSS de styles.css) ----------
+const VAR_PARTIDO = { PP: "--pp", PSOE: "--psoe", Vox: "--vox", Podemos: "--podemos", Sumar: "--sumar", Junts: "--junts",
+  ERC: "--erc", PNV: "--pnv", Bildu: "--bildu", Cs: "--cs", CC: "--cc", BNG: "--bng", IU: "--iu", "Compromís": "--compromis",
+  UPN: "--upn", Otro: "--otro" };
+const colorPartido = (p) => `var(${VAR_PARTIDO[p] || "--otro"})`;
+function marcaPartido(p) {
+  const m = document.createElement("span"); m.className = "marca-partido"; m.style.background = colorPartido(p);
+  return m;
+}
+// Un gráfico de línea con el color de un partido: basta con redefinir la serie en su contenedor
+function teñir(cont, p) {
+  const c = colorPartido(p);
+  cont.style.setProperty("--series-1", c);
+  cont.style.setProperty("--series-1-soft", `color-mix(in srgb, ${c} 16%, transparent)`);
+}
+
 // ---------- Partidos implicados: un gráfico pequeño por partido, todos con la misma escala ----------
 const NOMBRE_PARTIDO = { Otro: "Otros partidos" };
 function seriePartidos() {
@@ -499,8 +526,9 @@ function pintarPartidos() {
   // cuadrícula ya colocada (dibujando uno a uno, los primeros medían un ancho provisional)
   const graficos = lista.map((p) => {
     const caja = document.createElement("div");
-    const h = document.createElement("h3"); h.textContent = NOMBRE_PARTIDO[p] || p;
+    const h = document.createElement("h3"); h.append(marcaPartido(p), NOMBRE_PARTIDO[p] || p);
     const g = document.createElement("div"); g.className = "grafico";
+    teñir(g, p);
     caja.append(h, g); cont.appendChild(caja);
     return [p, g];
   });
@@ -508,16 +536,84 @@ function pintarPartidos() {
     const d = datos(p);
     grafLinea(g, d, {
       campo: "pct", alto: 150, maxY, nombre: `Casos con ${p} implicado`, fmt: (v) => `${num(v)} %`,
-      filasTip: (x) => [[`${num(x.pct, 1)} %`, "de los casos", true], [num(x.n), `casos de ${num(x.total)}`]],
+      filasTip: (x) => [[`${num(x.pct, 1)} %`, "de los casos", colorPartido(p)], [num(x.n), `casos de ${num(x.total)}`]],
     });
     ejeXLinea(g, d);
   }
   if (!$("#t-partidos").hidden) pintarTabla("partidos");
 }
 
+// ---------- Enfoque de cada medio: puntos con margen de error sobre un eje PSOE ← 0 → PP ----------
+const MEDIOS_INICIALES = 25;
+const signo = (v, d = 1) => (v > 0 ? "+" : v < 0 ? "−" : "") + num(Math.abs(v), d);
+
+function mediosVisibles() {
+  const m = estado.medios?.medios || [];
+  // Los más grandes (ya vienen ordenados por noticias), y después por inclinación
+  const sel = estado.todosMedios ? m : m.slice(0, MEDIOS_INICIALES);
+  return [...sel].sort((a, b) => b.inclinacion - a.inclinacion);
+}
+
+function pintarMedios() {
+  const datos = estado.medios;
+  const panel = $("#panel-medios");
+  panel.hidden = !datos?.medios.length;
+  if (panel.hidden) return;
+  $("#minimo-medios").textContent = num(datos.minimo);
+  const boton = $("#todos-medios");
+  boton.hidden = datos.medios.length <= MEDIOS_INICIALES;
+  boton.textContent = estado.todosMedios ? `Ver solo los ${MEDIOS_INICIALES} con más noticias` : `Ver los ${datos.medios.length} medios`;
+
+  const filas = mediosVisibles();
+  const cont = $("#g-medios");
+  cont.replaceChildren();
+  const fila = 22, m = { t: 34, r: 56, b: 10, l: Math.min(190, Math.max(120, cont.clientWidth * 0.26)) };
+  const W = Math.max(cont.clientWidth, 320), H = m.t + filas.length * fila + m.b;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Enfoque de ${filas.length} medios entre PSOE y PP` }, cont);
+  const ext = Math.max(10, Math.ceil(Math.max(...filas.map((d) => Math.abs(d.inclinacion) + d.margen)) / 10) * 10);
+  const iw = W - m.l - m.r;
+  const x = (v) => m.l + ((v + ext) / (2 * ext)) * iw;
+  // Rejilla y eje
+  for (let v = -ext; v <= ext; v += ext / 2) {
+    el("line", { x1: x(v), x2: x(v), y1: m.t - 6, y2: H - m.b, class: v === 0 ? "base" : "grid" }, svg);
+    const t = el("text", { x: x(v), y: m.t - 10, "text-anchor": "middle" }, svg);
+    t.textContent = v === 0 ? "0" : signo(v, 0);
+  }
+  const izq = el("text", { x: m.l, y: 12, "text-anchor": "start", class: "etiqueta lado-psoe" }, svg); izq.textContent = "← más sobre el PSOE";
+  const der = el("text", { x: W - m.r, y: 12, "text-anchor": "end", class: "etiqueta lado-pp" }, svg); der.textContent = "más sobre el PP →";
+  const partido = (d, p) => d.partidos[p] ? `${num(d.partidos[p].obs, 1)} % (esperado ${num(d.partidos[p].esp, 1)} %)` : "–";
+  filas.forEach((d, i) => {
+    const y = m.t + i * fila + fila / 2;
+    const nombre = el("text", { x: m.l - 10, y: y + 4, "text-anchor": "end", class: "medio-nombre" }, svg);
+    nombre.textContent = d.medio;
+    const claro = Math.abs(d.inclinacion) > d.margen;
+    el("line", { x1: x(Math.max(-ext, d.inclinacion - d.margen)), x2: x(Math.min(ext, d.inclinacion + d.margen)), y1: y, y2: y, class: "margen" }, svg);
+    // Color del partido hacia el que se inclina, solo si la diferencia supera el margen de error
+    const lado = d.inclinacion > 0 ? "pp" : "psoe";
+    el("circle", { cx: x(d.inclinacion), cy: y, r: 4.5, class: claro ? `punto ${lado}` : "punto hueco" }, svg);
+    const v = el("text", { x: W - m.r + 8, y: y + 4, "text-anchor": "start", class: claro ? `lado-${lado}` : "" }, svg);
+    v.textContent = signo(d.inclinacion);
+    const z = el("rect", { x: 0, y: y - fila / 2, width: W, height: fila, class: "zona", tabindex: 0 }, svg);
+    const tip = (ev) => {
+      const r = z.getBoundingClientRect();
+      mostrarTip(ev || { clientX: r.left + x(d.inclinacion) / W * r.width, clientY: r.top }, d.medio, [
+        [`${signo(d.inclinacion)} ± ${num(d.margen, 1)}`, "puntos (PP − PSOE)"],
+        [partido(d, "PP"), "implican al PP", colorPartido("PP")],
+        [partido(d, "PSOE"), "implican al PSOE", colorPartido("PSOE")],
+        [num(d.noticias), "noticias de corrupción"],
+      ]);
+    };
+    z.addEventListener("pointermove", tip);
+    z.addEventListener("pointerleave", ocultarTip);
+    z.addEventListener("focus", () => tip());
+    z.addEventListener("blur", ocultarTip);
+  });
+  if (!$("#t-medios").hidden) pintarTabla("medios");
+}
+
 async function cargar() {
   const vacioSerie = { historias: 0, noticias: 0, carga: 0, gravedad: null, graves: 0, indice: 0 };
-  const [res, serie, cob, est, contr, gob, part] = await Promise.all([
+  const [res, serie, cob, est, contr, gob, part, med] = await Promise.all([
     api("resumen"),
     api("serie", { granularidad: estado.granularidad, fuente: estado.fuente }),
     api("cobertura", { granularidad: estado.granularidad }),
@@ -525,7 +621,9 @@ async function cargar() {
     api("contraste", { fuente: estado.fuente }),
     api("gobiernos", { fuente: estado.fuente }),
     api("partidos", { fuente: estado.fuente }),
+    api("medios").catch(() => null),
   ]);
+  estado.medios = med;
   estado.gobiernos = gob;
   estado.partidos = part;
   estado.contraste = recortarContraste(contr);
@@ -550,6 +648,7 @@ let espera;
 $("#buscar").addEventListener("input", () => { clearTimeout(espera); espera = setTimeout(cargarNoticias, 300); });
 $("#quitar-periodo").addEventListener("click", () => { estado.periodo = null; cargarNoticias(); });
 $("#mas-noticias").addEventListener("click", () => cargarNoticias(true));
+$("#todos-medios").addEventListener("click", () => { estado.todosMedios = !estado.todosMedios; pintarMedios(); });
 for (const boton of document.querySelectorAll("[data-tabla]")) {
   boton.addEventListener("click", (e) => {
     const clave = e.target.dataset.tabla;

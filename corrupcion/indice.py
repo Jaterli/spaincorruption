@@ -183,3 +183,58 @@ def por_partido(con, granularidad="anio", fuente=None):
     for p in partidos:
         filas[p["periodo"]]["partidos"][p["partido"]] = p["casos"]
     return list(filas.values())
+
+
+def por_medio(con, minimo=300):
+    """Enfoque de cada medio: qué parte de sus noticias de corrupción implica a cada partido,
+    frente a lo que cabría esperar si en los mismos meses hubiera publicado lo mismo que la
+    media de la prensa (así no cuenta cuándo empezó a recogerlo GDELT ni quién gobernaba).
+
+      obs, esp   % observado y esperado de noticias del medio con el partido implicado
+      delta      obs - esp, en puntos; margen: semiamplitud del intervalo del 95 %
+      inclinacion  delta(PP) - delta(PSOE): positiva = carga más sobre el PP
+
+    Solo GKG (el medio es el dominio) y medios con al menos `minimo` noticias."""
+    base = """
+        WITH n AS (
+            SELECT lower(regexp_replace(n.medio, '^www\\.', '')) AS medio,
+                   to_char(n.fecha, 'YYYY-MM') AS mes, c.partidos
+            FROM noticias n JOIN casos_partido c USING (historia)
+            WHERE n.relevante AND n.fuente = 'gkg' AND n.medio IS NOT NULL)"""
+    total = con.execute(base + " SELECT count(*) AS n FROM n").fetchone()["n"]
+    if not total:
+        return {"minimo": minimo, "partidos": [], "medios": []}
+    # Partidos con presencia suficiente (al menos el 0,5 % de las noticias)
+    filas = con.execute(base + """
+        SELECT p AS partido, count(*) AS n FROM n, unnest(n.partidos) AS p
+        WHERE p <> 'Otro' GROUP BY 1 ORDER BY 2 DESC""").fetchall()
+    partidos = [f["partido"] for f in filas if f["n"] >= 0.005 * total]
+    por_partido = con.execute(base + """,
+        p AS (SELECT unnest(%(partidos)s::text[]) AS partido),
+        mes AS (SELECT n.mes, p.partido, avg((p.partido = ANY(n.partidos))::int) AS cuota
+                FROM n CROSS JOIN p GROUP BY 1, 2),
+        med AS (SELECT medio FROM n GROUP BY 1 HAVING count(*) >= %(minimo)s)
+        SELECT n.medio, p.partido, count(*)::int AS noticias,
+               avg((p.partido = ANY(n.partidos))::int) AS obs, avg(m.cuota) AS esp
+        FROM n JOIN med USING (medio) CROSS JOIN p
+             JOIN mes m ON m.mes = n.mes AND m.partido = p.partido
+        GROUP BY 1, 2""", {"partidos": partidos, "minimo": minimo}).fetchall()
+    # Eje PP-PSOE: por noticia d = [PP] - [PSOE]; su media menos la esperada, con error típico
+    eje = con.execute(base + """,
+        d AS (SELECT medio, mes, ('PP' = ANY(partidos))::int - ('PSOE' = ANY(partidos))::int AS d FROM n),
+        mes AS (SELECT mes, avg(d) AS esp FROM d GROUP BY 1)
+        SELECT medio, count(*)::int AS noticias, avg(d.d) - avg(m.esp) AS inclinacion,
+               stddev_samp(d.d) / sqrt(count(*)) AS error
+        FROM d JOIN mes m USING (mes) GROUP BY 1 HAVING count(*) >= %(minimo)s""",
+        {"minimo": minimo}).fetchall()
+    medios = {e["medio"]: {"medio": e["medio"], "noticias": e["noticias"],
+                           "inclinacion": round(100 * e["inclinacion"], 1),
+                           "margen": round(196 * (e["error"] or 0), 1), "partidos": {}} for e in eje}
+    for f in por_partido:
+        obs, esp, n = float(f["obs"]), float(f["esp"]), f["noticias"]
+        margen = 196 * (max(esp * (1 - esp), 1e-6) / n) ** 0.5
+        medios[f["medio"]]["partidos"][f["partido"]] = {
+            "obs": round(100 * obs, 1), "esp": round(100 * esp, 1),
+            "delta": round(100 * (obs - esp), 1), "margen": round(margen, 1)}
+    lista = sorted(medios.values(), key=lambda m: -m["noticias"])
+    return {"minimo": minimo, "partidos": partidos, "medios": lista}

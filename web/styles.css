@@ -9,6 +9,10 @@
   --series-1: #257de0;
   --series-1-soft: rgba(37, 125, 224, .10);
   --crit: #c8102e;
+  /* Colores de partido (los habituales de cada uno), solo para lo que trata de partidos */
+  --pp: #1d6fc4; --psoe: #d42a20; --vox: #4c9a28; --podemos: #6b3fa0; --sumar: #d0246c;
+  --junts: #0f9c8c; --erc: #cf8e00; --pnv: #1d7a3a; --bildu: #7ea21a; --cs: #eb7300;
+  --cc: #c9a000; --bng: #3f95c6; --iu: #a3171f; --compromis: #e0601b; --upn: #2b4a8f; --otro: #8a8a8a;
 }
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) .viz-root {
@@ -22,6 +26,9 @@
     --series-1: #338ced;
     --series-1-soft: rgba(51, 140, 237, .16);
     --crit: #ff6b6b;
+    --pp: #4b9ae8; --psoe: #ff5b4f; --vox: #6cc443; --podemos: #a679dd; --sumar: #ff5c9b;
+    --junts: #2ccfbc; --erc: #f5b928; --pnv: #3fae63; --bildu: #b4d43a; --cs: #ff9a3c;
+    --cc: #f3cf2f; --bng: #7cc3ec; --iu: #e0505a; --compromis: #ff8a4c; --upn: #7d9be0; --otro: #9c9c9c;
   }
 }
 
@@ -99,6 +106,7 @@ input[type=search] { min-width: 240px; }
 .tooltip .fila { display: flex; align-items: center; gap: 6px; }
 .tooltip .fila strong { font-size: 14px; font-variant-numeric: tabular-nums; }
 .tooltip .clave { width: 12px; height: 2px; background: var(--series-1, #257de0); border-radius: 1px; }
+.tooltip .clave.punto-clave { width: 8px; height: 8px; border-radius: 50%; }
 
 button.enlace { background: none; border: 0; color: var(--series-1); font: inherit; font-size: 13px; cursor: pointer; padding: 0; }
 button.enlace:hover { text-decoration: underline; }
@@ -166,3 +174,16 @@ pre { background: var(--surface-0); padding: 12px; border-radius: 8px; overflow:
 .boton:hover { border-color: var(--series-1); }
 .boton:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
 .boton:disabled { opacity: .6; cursor: progress; }
+
+/* ---------- Enfoque de cada medio ---------- */
+.grafico .margen { stroke: var(--text-secondary); stroke-width: 1.5; stroke-linecap: round; opacity: .7; }
+.grafico .medio-nombre { fill: var(--text-primary); font-size: 12px; }
+#g-medios .zona:hover { fill: var(--series-1-soft); }
+
+/* ---------- Colores de partido ---------- */
+.marca-partido { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.grafico .punto.pp { fill: var(--pp); }
+.grafico .punto.psoe { fill: var(--psoe); }
+.grafico .punto.hueco { fill: var(--surface-1); stroke: var(--text-secondary); stroke-width: 1.5; }
+.grafico text.lado-pp { fill: var(--pp); }
+.grafico text.lado-psoe { fill: var(--psoe); }

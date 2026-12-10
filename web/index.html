@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Índice de corrupción en España</title>
-<link rel="stylesheet" href="/styles.css?v=4">
+<link rel="stylesheet" href="/styles.css?v=7">
 </head>
 <body>
 <div class="viz-root">
@@ -74,6 +74,17 @@
     <div class="tabla-datos" id="t-partidos" hidden></div>
   </section>
 
+  <section class="panel" id="panel-medios" hidden>
+    <div class="panel-cab">
+      <h2>Enfoque de cada medio</h2>
+      <button class="enlace" data-tabla="medios">Ver tabla</button>
+    </div>
+    <p class="nota">Cuánto carga cada medio sus noticias de corrupción sobre el PP o sobre el PSOE, comparado con lo que cabría esperar si en las mismas fechas hubiera publicado lo mismo que la media de la prensa. Así no influye quién gobernaba cuando publicó. <strong>+10</strong> significa que la parte de sus noticias que implica al PP supera en 10 puntos a lo esperado, una vez restado lo mismo para el PSOE. La barra es el margen de error del 95 %: en rojo (PSOE) o azul (PP) los medios cuya inclinación lo supera; en gris, los que no se distinguen del azar. Un enfoque marcado no prueba sesgo por sí solo: también influyen la cobertura regional (un diario balear habla más del Gobierno balear) y la especialización de cada medio. Solo medios con al menos <span id="minimo-medios">300</span> noticias de corrupción.</p>
+    <div class="grafico" id="g-medios"></div>
+    <div class="lista-pie"><button type="button" class="boton" id="todos-medios" hidden>Ver todos</button></div>
+    <div class="tabla-datos" id="t-medios" hidden></div>
+  </section>
+
   <section class="panel" id="panel-contraste" hidden>
     <div class="panel-cab">
       <h2>Noticias frente a datos oficiales</h2>
@@ -130,6 +141,7 @@
       <li><strong>Gravedad 1–10</strong> según la fase: 1–2 sospecha, 3–4 denuncia o investigación, 5 imputación o detención, 6–7 procesamiento o juicio, 8 condena, 9 sentencia firme. Suma +1 si hay un alto cargo y +1 si hay millones de euros.</li>
       <li><strong>Casos.</strong> Las noticias con titular casi idéntico (a menudo, una nota de agencia que publican decenas de medios) se agrupan en un caso, con la gravedad más alta. El listado muestra un caso por fila. El mismo artículo publicado en varias direcciones de un medio se guarda una sola vez.</li>
       <li><strong>Partidos.</strong> Una IA (GLM-5.3 Flash) lee el titular de cada caso que nombra un cargo, un partido o un caso conocido y dice qué partido aparece como implicado (no el que denuncia). Si no se puede saber con seguridad, el caso queda sin partido.</li>
+      <li><strong>Enfoque de cada medio.</strong> Para cada medio se compara el porcentaje de sus noticias de corrupción que implica a cada partido con el esperado: el que tendría si, en los mismos meses, hubiera publicado lo mismo que el conjunto de la prensa. La diferencia PP − PSOE va con su margen de error del 95 %.</li>
       <li><strong>Gobiernos.</strong> Las bandas de la gráfica siguen las tomas de posesión y ceses del presidente del Gobierno publicados en el BOE.</li>
       <li><strong>Densidad</strong> = suma de gravedad de los casos del periodo por cada 10.000 titulares de medios españoles. GDELT no recoge siempre la misma cantidad de prensa (en 2022, la mitad de titulares que en 2024); contar casos en bruto confundiría «menos prensa recogida» con «menos corrupción».</li>
       <li><strong>Índice</strong> = densidad del periodo ÷ densidad media de todos los periodos × 100. Se calcula con los ficheros GKG, la única fuente que dice cuántos titulares hubo en total; con los RSS o The Guardian seleccionados se usa la suma de gravedad sin dividir.</li>
@@ -152,6 +164,6 @@
   </footer>
   <div id="tooltip" class="tooltip" role="status" hidden></div>
 </div>
-<script src="/app.js?v=5"></script>
+<script src="/app.js?v=7"></script>
 </body>
 </html>
