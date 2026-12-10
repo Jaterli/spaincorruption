@@ -6,7 +6,8 @@ Calcula un índice histórico de corrupción **a partir de noticias**: descarga 
 
 | Fuente | Qué aporta | Frecuencia | Desde |
 |---|---|---|---|
-| [GDELT DOC API](https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/) | Titulares de medios españoles en español, y % de cobertura y tono | Diaria | 2017 |
+| [GDELT, ficheros GKG](http://data.gdeltproject.org/documentation/GDELT-Global_Knowledge_Graph_Codebook-V2.1.pdf) (flujo traducido) | Titulares de cientos de medios españoles (unos 10.000 al día, incluida la prensa regional), y % de cobertura y tono | Cada 15 min | Desde que la app empieza a leerlos |
+| [GDELT DOC API](https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/) | Histórico de titulares desde 2017 | Diaria | 2017 · **bloqueada** (429) desde tu red y desde el droplet: la app se pone en pausa y reintenta |
 | RSS de 10 medios (El País, elDiario.es, El Mundo, ABC, La Vanguardia, El Confidencial, Europa Press, 20minutos, infoLibre, El Español) | Titulares y arranque del resumen | Cada hora | Desde que la app empieza a leerlos (los RSS no tienen histórico) |
 | [The Guardian](https://open-platform.theguardian.com/) (opcional, con clave) | Noticias en inglés sobre España | Diaria | 1999 |
 | [CGPJ, repositorio de procesos por corrupción](https://www.poderjudicial.es/cgpj/es/Temas/Transparencia/Repositorio-de-datos-sobre-procesos-por-corrupcion/) | Personas procesadas, sentencias condenatorias y absolutorias (Excel anual) | Semanal (el CGPJ publica cada año) | 2017 |
@@ -54,8 +55,8 @@ python cli.py descargar --fuente gdelt --desde 2023-01-01 --hasta 2023-12-31
 #    The Guardian (en inglés, desde 1999; necesita GUARDIAN_API_KEY gratuita)
 python cli.py descargar --fuente guardian --desde 2010-01-01
 
-# 2. Serie de GDELT: % de la prensa que habla de corrupción y su tono (opcional)
-python cli.py serie --desde 2017-01-01
+# 2. Ficheros GKG de GDELT pendientes (el servidor lo hace cada 15 min)
+python cli.py gkg
 
 # 3. Puntuar la gravedad (por defecto con reglas locales, sin límites)
 python cli.py puntuar
@@ -71,7 +72,7 @@ python cli.py anuales
 # Todo lo anterior de una vez (lo mismo que hace el servidor cada día)
 python cli.py actualizar
 
-# ¿Responde GDELT desde esta IP? (una sola petición)
+# ¿Responde la API de GDELT desde esta IP? (diagnóstico con 4 consultas)
 python cli.py probar-gdelt
 
 # 4. Ver resultados
@@ -141,6 +142,8 @@ La imagen Docker arranca la web con `ACTUALIZACION_AUTOMATICA=1`. Ese proceso:
 - **Mientras falte histórico** repite cada 2 horas. Cada vez completa 365 días hacia atrás (`RELLENO_DIAS_POR_EJECUCION`), hasta llegar a 2017. El avance se guarda, así que un corte o un bloqueo de GDELT no pierde trabajo.
 - **Cuando el histórico está completo** se ejecuta una vez al día, a la hora `HORA_ACTUALIZACION_UTC`. Descarga lo nuevo, refresca la serie de cobertura y puntúa. Una vez por semana refresca también las series del CGPJ, el IPC y el Banco Mundial.
 - **Además, cada hora** (`RSS_CADA_MINUTOS`) lee los RSS en un hilo aparte, para no perder titulares mientras GDELT tarda.
+- **Y cada 15 minutos** (`GKG_CADA_MINUTOS`) procesa los ficheros GKG nuevos de GDELT en otro hilo. La primera vez recoge las últimas 24 horas (`GKG_HORAS_INICIALES`). Tras una parada, recupera hasta 7 días. Cada fichero (10–13 MB) se lee línea a línea en memoria y se descarta: no ocupa disco y la app no pasa de unos 100 MB de RAM.
+- **Si la API de GDELT responde 429**, no se le vuelve a llamar en `GDELT_PAUSA_HORAS` (3): insistir alarga el bloqueo.
 
 La web muestra la fecha de la última actualización y avisa mientras el histórico se está completando.
 
@@ -164,7 +167,7 @@ Las claves (Gemini, Groq, Guardian) van en `.env` o en las variables de entorno 
 | Casos | Los titulares casi idénticos en varios medios se agrupan en un caso, con la gravedad más alta. |
 | Índice | Suma de gravedad de los casos del periodo ÷ media de todos los periodos completos × 100. El mes o año en curso no se dibuja hasta que termina, porque a medias parecería una caída. |
 | Contraste | Panel con una gráfica por serie anual (noticias, CGPJ, IPC, Banco Mundial) sobre los mismos años. No se mezclan en un solo eje porque sus escalas no son comparables. |
-| Cobertura | Serie aparte de GDELT: % de todos los artículos monitorizados que tratan de corrupción. Ya está dividida entre el total, así que es la mejor medida para comparar años. |
+| Cobertura | % de los titulares de medios españoles del GKG de GDELT que pasan el filtro de corrupción, y su tono medio (el de GDELT). Está dividida entre el total, así que no depende de cuántos medios se lean cada día. No se usan los temas que asigna GDELT (`CORRUPTION`, `WB_832_ANTI_CORRUPTION`…): en una prueba, solo 2 de 50 artículos así etiquetados trataban de corrupción. |
 
 Los puntuadores con IA (Gemini y Groq) usan la misma escala. Solo reciben las noticias que pasan el filtro local, para ahorrar peticiones. Si una llamada falla, se usa la puntuación local.
 
@@ -173,7 +176,8 @@ Los puntuadores con IA (Gemini y Groq) usan la misma escala. Solo reciben las no
 ```
 cli.py                    línea de comandos
 corrupcion/
-  fuentes/gdelt.py        GDELT DOC 2.0 API (artículos + series de volumen y tono)
+  fuentes/gdelt.py        GDELT DOC 2.0 API (histórico; bloqueada) y diagnóstico
+  fuentes/gkg.py          ficheros GKG de GDELT (titulares de la prensa española cada 15 min)
   fuentes/guardian.py     The Guardian Open Platform
   fuentes/rss.py          RSS de medios españoles
   fuentes/cgpj.py         Excel anual del repositorio de corrupción del CGPJ
@@ -188,7 +192,8 @@ web/                      dashboard (HTML + SVG, sin dependencias)
 
 ## Limitaciones conocidas
 
-- **GDELT** limita a una petición cada 5 s y a veces bloquea la IP durante un rato (error 429). Pasa más en IPs de proveedores cloud compartidos. La descarga reintenta con esperas crecientes y, si aun así falla, lo deja para la siguiente ejecución. Completar el histórico desde 2017 lleva varias horas repartidas en varias ejecuciones. GDELT solo da el titular, no el texto.
+- **La API de GDELT** responde 429 desde tu red y desde el droplet (diciembre de 2026), incluso a una primera petición, así que el histórico de noticias anterior a la puesta en marcha no se rellena. Para el día a día se usan los ficheros GKG. Para el histórico, la alternativa es consultar el GKG en Google BigQuery una vez.
+- **Los ficheros GKG** no tienen el texto, solo el titular, y los temas de GDELT son demasiado ruidosos para filtrar. Se usa el mismo filtro por palabras clave que con los RSS.
 - La cobertura de GDELT crece con los años: el número de casos por año no es del todo comparable. Para comparar años, usa la serie de **cobertura**.
 - Las reglas por palabras clave son aproximadas: miran el titular y los primeros 300 caracteres del resumen, y siguen colando algún falso positivo (p. ej. «en el foco de la investigación» puntuado como condena). Para más precisión, repuntúa con Gemini o Groq.
 - El lector del Excel del CGPJ depende de los nombres de sus hojas. Si el CGPJ cambia el formato, la actualización registra el error y conserva los datos anteriores.

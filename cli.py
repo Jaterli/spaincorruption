@@ -2,7 +2,7 @@
 
   python cli.py descargar --fuente gdelt --desde 2023-01-01 --hasta 2023-12-31
   python cli.py descargar --fuente guardian --desde 2010-01-01
-  python cli.py serie --desde 2017-01-01          # % de cobertura y tono (GDELT)
+  python cli.py gkg                               # ficheros GKG de GDELT pendientes (cada 15 min)
   python cli.py rss                               # titulares de hoy de los medios españoles
   python cli.py anuales                           # CGPJ, IPC y Banco Mundial
   python cli.py puntuar [--puntuador gemini] [--limite 500] [--repuntuar]
@@ -16,7 +16,7 @@ import sys
 from datetime import date
 
 from corrupcion import actualizacion, indice, puntuacion
-from corrupcion.db import conexion, guardar_serie, insertar_noticias
+from corrupcion.db import conexion, insertar_noticias
 from corrupcion.fuentes import gdelt, guardian
 
 
@@ -33,11 +33,8 @@ def cmd_descargar(a):
     print(f"Añadidas {total} noticias nuevas. Ahora ejecuta: python cli.py puntuar")
 
 
-def cmd_serie(a):
-    filas = gdelt.serie_temporal(a.desde, a.hasta)
-    with conexion() as con:
-        guardar_serie(con, filas)
-    print(f"Guardados {len(filas)} puntos de la serie GDELT.")
+def cmd_gkg(a):
+    actualizacion.actualizar_gkg()
 
 
 def cmd_puntuar(a):
@@ -58,7 +55,7 @@ def cmd_indice(a):
 
 
 def cmd_rss(a):
-    actualizacion.actualizar_rss()
+    actualizacion.actualizar_rss(forzar=True)
 
 
 def cmd_anuales(a):
@@ -107,10 +104,7 @@ def main():
     d.add_argument("--hasta", type=_fecha, default=date.today())
     d.set_defaults(f=cmd_descargar)
 
-    s = sub.add_parser("serie", help="descarga la serie de volumen y tono de GDELT")
-    s.add_argument("--desde", type=_fecha, default=gdelt.INICIO_ARCHIVO)
-    s.add_argument("--hasta", type=_fecha, default=date.today())
-    s.set_defaults(f=cmd_serie)
+    sub.add_parser("gkg", help="procesa los ficheros GKG de GDELT pendientes").set_defaults(f=cmd_gkg)
 
     pu = sub.add_parser("puntuar", help="calcula la gravedad de las noticias pendientes")
     pu.add_argument("--puntuador", choices=list(puntuacion.PUNTUADORES))

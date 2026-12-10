@@ -26,12 +26,15 @@ from .texto import normalizar
 TERMINOS_CORRUPCION = [
     r"corrupc", r"corrupt", r"malversa", r"cohecho", r"soborn", r"prevarica",
     r"trafico de influencias", r"blanqueo", r"mordida", r"comision(es)? ilegal",
-    r"financiacion ilegal", r"caja b", r"desvio de fondos", r"amanyo", r"amano",
+    r"financiacion ilegal", r"caja b", r"desvio de fondos",
+    # amaño/amañar sin tildes es "amano"/"amanar": solo como palabra completa, porque
+    # "tamaño" y "besamanos" lo contienen
+    r"\bamanos?\b", r"\bamana(do|da|dos|das|r|ron|ba)\b",
     # "fraude" a secas es demasiado amplio (fraude electoral, estafas...): solo con dinero público
     r"fraude (en|de|con) (las |los )?(subvencion|ayudas|contrat|fondos|licitacion|la administracion)",
     r"apropiacion indebida", r"bribe", r"bribery", r"embezzl", r"kickback",
     r"money laundering", r"graft", r"influence peddling", r"slush fund",
-    r"enchufism", r"nepotism", r"puerta giratoria", r"contratos? amanad",
+    r"enchufism", r"nepotism", r"puerta giratoria",
     r"anticorrupcion",
 ]
 # Solo se mira el titular y el arranque del resumen: hay medios que meten el artículo

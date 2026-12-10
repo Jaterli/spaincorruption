@@ -120,35 +120,6 @@ def _convertir(a):
     }
 
 
-def serie_temporal(desde: date, hasta: date, consulta: str = CONSULTA, log=print):
-    """Devuelve filas (fecha, metrica, valor) con:
-       - volumen: % de todos los artículos monitorizados por GDELT (España, español)
-                  que coinciden con la consulta. Ya está normalizado por el volumen total,
-                  así que es comparable entre años.
-       - tono:    tono medio de esos artículos (negativo = más negativo)."""
-    desde = max(desde, INICIO_ARCHIVO)
-    filas = []
-    anio = desde.year
-    while anio <= hasta.year:
-        a = max(desde, date(anio, 1, 1))
-        b = min(hasta, date(anio, 12, 31))
-        for modo, metrica in (("timelinevol", "volumen"), ("timelinetone", "tono")):
-            datos = _get({
-                "query": consulta, "mode": modo, "format": "json",
-                "startdatetime": _fmt(datetime.combine(a, datetime.min.time())),
-                "enddatetime": _fmt(_fin_del_dia(b)),
-            })
-            n = 0
-            for serie in datos.get("timeline", []) or []:
-                for punto in serie.get("data", []):
-                    f = datetime.strptime(punto["date"][:8], "%Y%m%d").date().isoformat()
-                    filas.append((f, metrica, punto.get("value")))
-                    n += 1
-            log(f"  GDELT serie {metrica} {anio}: {n} puntos")
-        anio += 1
-    return filas
-
-
 def _contar(consulta):
     """Una petición sin reintentos. Devuelve (estado, n_artículos, ejemplo)."""
     global _ultima

@@ -25,7 +25,8 @@
     <label>Fuente
       <select id="fuente">
         <option value="">Todas</option>
-        <option value="gdelt">GDELT (prensa española)</option>
+        <option value="gkg">GDELT (ficheros GKG)</option>
+        <option value="gdelt">GDELT (API)</option>
         <option value="rss">RSS de medios españoles</option>
         <option value="guardian">The Guardian</option>
       </select>
@@ -79,9 +80,9 @@
 
   <section class="panel" id="panel-cobertura" hidden>
     <div class="panel-cab">
-      <h2>Peso de la corrupción en la prensa española (GDELT)</h2>
+      <h2>Peso de la corrupción en la prensa española</h2>
     </div>
-    <p class="nota">Porcentaje de todos los artículos en español de medios españoles que monitoriza GDELT que hablan de corrupción. Como ya está dividido entre el total, sirve para comparar años.</p>
+    <p class="nota">Porcentaje de los titulares de medios españoles recogidos por GDELT (unos 10.000 al día) que tratan de corrupción. Como está dividido entre el total, no depende de cuántos medios se lean cada día.</p>
     <div class="grafico" id="g-cobertura"></div>
   </section>
 
@@ -108,7 +109,7 @@
   <section class="panel metodo" id="metodo">
     <h2>Cómo se calcula</h2>
     <ol>
-      <li><strong>Noticias.</strong> GDELT (medios españoles en español, desde 2017), los RSS de diez medios españoles (leídos cada hora, acumulan archivo desde que la app empezó a leerlos) y, cuando está activado, The Guardian. Se descargan solas.</li>
+      <li><strong>Noticias.</strong> Los ficheros del GKG de GDELT (los titulares de cientos de medios españoles, cada 15 minutos), los RSS de diez medios españoles (cada hora) y, cuando está activado, The Guardian. Se descargan solas y acumulan archivo desde que la app empezó a leerlas.</li>
       <li><strong>Filtro.</strong> Se descartan titulares sin términos de corrupción y el ruido habitual (p. ej. «corrupción de menores»).</li>
       <li><strong>Gravedad 1–10</strong> según la fase: 1–2 sospecha, 3–4 denuncia o investigación, 5 imputación o detención, 6–7 procesamiento o juicio, 8 condena, 9 sentencia firme. Suma +1 si hay un alto cargo y +1 si hay millones de euros.</li>
       <li><strong>Casos.</strong> Las noticias con titular casi idéntico se agrupan en un caso, con la gravedad más alta.</li>

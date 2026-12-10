@@ -5,13 +5,15 @@ Actualización diaria (actualizar):
   2. Completa el histórico hacia atrás un tramo cada vez (RELLENO_DIAS_POR_EJECUCION),
      hasta llegar al inicio del archivo de GDELT (2017). Así la primera carga no
      bloquea el servidor durante horas y respeta los límites de GDELT.
-  3. Refresca la serie de cobertura y tono de GDELT.
   4. Puntúa las noticias nuevas.
   5. Una vez por semana, refresca las series anuales de contraste: CGPJ (procesos
      judiciales), Índice de Percepción de la Corrupción y Banco Mundial.
 
 Lectura de RSS (actualizar_rss): cada hora, porque los RSS solo guardan las últimas
 noticias de cada medio. Va en su propio hilo para no esperar a la descarga de GDELT.
+
+Ficheros GKG de GDELT (actualizar_gkg): cada 15 minutos, en su propio hilo. Sustituyen
+a la API de búsqueda para el día a día y alimentan la serie de cobertura y tono.
 
 Se puede lanzar a mano (python cli.py actualizar), desde cron, o dejar que el
 servidor la programe cada día (ACTUALIZACION_AUTOMATICA=1).
@@ -22,9 +24,9 @@ import traceback
 from datetime import date, datetime, timedelta, timezone
 
 from . import config, puntuacion
-from .db import (conexion, guardar_anuales, guardar_meta, guardar_serie, insertar_noticias,
-                 leer_meta)
-from .fuentes import cgpj, gdelt, guardian, indices, rss
+from .db import (conexion, guardar_anuales, guardar_fichero_gkg, guardar_meta, insertar_noticias,
+                 leer_meta, recalcular_serie_gkg)
+from .fuentes import cgpj, gdelt, gkg, guardian, indices, rss
 
 DIAS_RECIENTES = 3            # se vuelven a pedir por si GDELT indexa con retraso
 _cerrojo = threading.Lock()   # evita dos actualizaciones a la vez en el mismo proceso
@@ -44,7 +46,9 @@ def _descargar(con, modulo, desde, hasta, log):
 # pg advisory locks: una sola ejecución de cada tarea en todo el sistema
 LLAVE_CERROJO = 727_001
 LLAVE_RSS = 727_002
+LLAVE_GKG = 727_003
 _cerrojo_rss = threading.Lock()
+_cerrojo_gkg = threading.Lock()
 
 
 def _con_cerrojo(cerrojo_local, llave, tarea, log):
@@ -79,9 +83,15 @@ def actualizar(log=print):
     return _con_cerrojo(_cerrojo, LLAVE_CERROJO, tarea, log)
 
 
-def actualizar_rss(log=print):
+def actualizar_rss(log=print, forzar=False):
     """Lee los RSS y puntúa sus noticias. Rápido (unos segundos)."""
     def tarea(con):
+        # Cada worker tiene su propio hilo de RSS: si otro acaba de leerlos, no repetir
+        ultima = leer_meta(con, "ultima_rss")
+        minutos = int(config.get("RSS_CADA_MINUTOS", 60))
+        if not forzar and ultima and \
+                datetime.now(timezone.utc) - datetime.fromisoformat(ultima) < timedelta(minutes=minutos / 2):
+            return 0
         try:
             n = sum(insertar_noticias(con, lote) for lote in rss.descargar(log=log))
             p = puntuacion.puntuar_pendientes(con, fuente="rss", log=log)
@@ -92,6 +102,49 @@ def actualizar_rss(log=print):
             log("Error leyendo RSS:\n" + traceback.format_exc())
             return None
     return _con_cerrojo(_cerrojo_rss, LLAVE_RSS, tarea, log)
+
+
+def actualizar_gkg(log=print):
+    """Procesa los ficheros GKG pendientes, del más antiguo al más reciente."""
+    def tarea(con):
+        try:
+            ultimo = gkg.ultimo_disponible()
+        except Exception as e:
+            log(f"GKG: no se pudo consultar el último fichero ({e})")
+            return None
+        hecho = con.execute("SELECT max(momento) AS m FROM gkg_ficheros").fetchone()["m"]
+        horas = float(config.get("GKG_HORAS_INICIALES", 24))
+        if hecho is None:
+            momento = ultimo - timedelta(hours=horas) + gkg.PASO
+        else:
+            # Tras una parada larga, no recuperar más de 7 días
+            momento = max(hecho + gkg.PASO, ultimo - timedelta(days=7))
+        maximo = int(config.get("GKG_MAX_FICHEROS", 200))
+        dias, procesados, nuevas = set(), 0, 0
+        while momento <= ultimo and procesados < maximo:
+            try:
+                noticias, est = gkg.procesar(momento)
+            except gkg.FicheroNoDisponible:
+                if datetime.now(timezone.utc) - momento < timedelta(hours=2):
+                    break  # aún puede publicarse: se reintenta en la próxima ejecución
+                guardar_fichero_gkg(con, momento, "falta")
+            except Exception as e:
+                log(f"GKG {gkg.ts(momento)}: error ({e}); se reintentará")
+                break
+            else:
+                n = insertar_noticias(con, noticias)
+                guardar_fichero_gkg(con, momento, "ok", est, n)
+                nuevas += n
+                dias.add(momento.date())
+            procesados += 1
+            momento += gkg.PASO
+        recalcular_serie_gkg(con, dias)
+        puntuadas = puntuacion.puntuar_pendientes(con, fuente="gkg", log=log) if nuevas else 0
+        if procesados:
+            guardar_meta(con, "ultima_gkg", _ahora())
+            log(f"GKG: {procesados} ficheros, {nuevas} noticias nuevas, {puntuadas} puntuadas")
+        return procesados
+    return _con_cerrojo(_cerrojo_gkg, LLAVE_GKG, tarea, log)
 
 
 def actualizar_series_anuales(con, log=print):
@@ -203,16 +256,6 @@ def _actualizar(con, log):
         except Exception as e:
             resumen["errores"].append(f"GDELT histórico: {e}")
 
-    # 3. Serie de cobertura y tono (todo el periodo; son pocas peticiones)
-    if gdelt_activo:
-        try:
-            filas = gdelt.serie_temporal(gdelt.INICIO_ARCHIVO, hoy, log=log)
-            guardar_serie(con, filas)
-        except gdelt.GdeltBloqueado:
-            _pausar_gdelt(con, resumen, log)
-        except Exception as e:
-            resumen["errores"].append(f"GDELT serie: {e}")
-
     # 4. Puntuación
     resumen["puntuadas"] = puntuacion.puntuar_pendientes(con, log=log)
 
@@ -287,10 +330,22 @@ def iniciar_programador(parar: threading.Event, log=print):
                 log("Error en el programador de RSS:\n" + traceback.format_exc())
             parar.wait(minutos_rss * 60)
 
+    minutos_gkg = int(config.get("GKG_CADA_MINUTOS", 15))
+
+    def bucle_gkg():
+        parar.wait(60)
+        while not parar.is_set():
+            try:
+                actualizar_gkg(log=log)
+            except Exception:
+                log("Error en el programador de GKG:\n" + traceback.format_exc())
+            parar.wait(minutos_gkg * 60)
+
     hilos = [threading.Thread(target=bucle, name="actualizacion-diaria", daemon=True),
-             threading.Thread(target=bucle_rss, name="actualizacion-rss", daemon=True)]
+             threading.Thread(target=bucle_rss, name="actualizacion-rss", daemon=True),
+             threading.Thread(target=bucle_gkg, name="actualizacion-gkg", daemon=True)]
     for h in hilos:
         h.start()
     log(f"Actualización automática activada (diaria a las {hora:02d}:00 UTC; "
-        f"RSS cada {minutos_rss} min)")
+        f"RSS cada {minutos_rss} min; GKG de GDELT cada {minutos_gkg} min)")
     return hilos

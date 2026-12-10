@@ -50,6 +50,18 @@ CREATE TABLE IF NOT EXISTS series_anuales (
     PRIMARY KEY (fuente, metrica, anio)
 );
 
+-- Ficheros GKG de GDELT ya procesados (uno cada 15 min), con los recuentos de medios
+-- españoles para la serie de cobertura. estado: ok | falta (GDELT no lo publicó)
+CREATE TABLE IF NOT EXISTS gkg_ficheros (
+    momento     TIMESTAMPTZ PRIMARY KEY,
+    estado      TEXT NOT NULL,
+    total       INTEGER,
+    corrupcion  INTEGER,
+    suma_tono   DOUBLE PRECISION,
+    noticias    INTEGER,
+    procesado   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Serie diaria de GDELT: % de la cobertura monitorizada que trata corrupción y tono medio
 CREATE TABLE IF NOT EXISTS gdelt_serie (
     fecha    DATE NOT NULL,
@@ -119,24 +131,6 @@ def insertar_noticias(con, noticias):
     return cur.rowcount
 
 
-def guardar_serie(con, filas):
-    """filas: [(fecha, metrica, valor), ...]"""
-    # Sin duplicados (fecha, metrica) dentro del lote: Postgres no admite actualizar
-    # la misma fila dos veces en un solo INSERT ... ON CONFLICT
-    unicas = {(f, m): v for f, m, v in filas}
-    if not unicas:
-        return
-    fechas = [f for f, _ in unicas]
-    metricas = [m for _, m in unicas]
-    valores = list(unicas.values())
-    con.execute(
-        """INSERT INTO gdelt_serie (fecha, metrica, valor)
-           SELECT f::date, m, v FROM unnest(%s::text[], %s::text[], %s::float8[]) AS x(f, m, v)
-           ON CONFLICT (fecha, metrica) DO UPDATE SET valor = EXCLUDED.valor""",
-        [fechas, metricas, valores],
-    )
-
-
 def leer_meta(con, clave, defecto=None):
     fila = con.execute("SELECT valor FROM meta WHERE clave = %s", (clave,)).fetchone()
     return fila["valor"] if fila else defecto
@@ -162,3 +156,38 @@ def guardar_anuales(con, fuente, filas):
         [fuente, [m for _, m in unicas], [a for a, _ in unicas], list(unicas.values())],
     )
     return len(unicas)
+
+
+def guardar_fichero_gkg(con, momento, estado, est=None, noticias=0):
+    est = est or {}
+    con.execute(
+        """INSERT INTO gkg_ficheros (momento, estado, total, corrupcion, suma_tono, noticias)
+           VALUES (%s, %s, %s, %s, %s, %s)
+           ON CONFLICT (momento) DO UPDATE SET estado = EXCLUDED.estado, total = EXCLUDED.total,
+               corrupcion = EXCLUDED.corrupcion, suma_tono = EXCLUDED.suma_tono,
+               noticias = EXCLUDED.noticias, procesado = now()""",
+        (momento, estado, est.get("total"), est.get("corrupcion"), est.get("suma_tono"), noticias),
+    )
+
+
+def recalcular_serie_gkg(con, dias):
+    """Serie diaria de cobertura a partir de los ficheros GKG de esos días (fechas UTC):
+       volumen = % de titulares de medios españoles que tratan de corrupción
+       tono    = tono medio (de GDELT) de esos artículos"""
+    if not dias:
+        return
+    con.execute(
+        """INSERT INTO gdelt_serie (fecha, metrica, valor)
+           SELECT d.fecha, m.metrica,
+                  CASE m.metrica
+                       WHEN 'volumen' THEN 100.0 * d.corrupcion / NULLIF(d.total, 0)
+                       ELSE d.suma_tono / NULLIF(d.corrupcion, 0) END
+           FROM (SELECT (momento AT TIME ZONE 'UTC')::date AS fecha, SUM(total) AS total,
+                        SUM(corrupcion) AS corrupcion, SUM(suma_tono) AS suma_tono
+                 FROM gkg_ficheros
+                 WHERE estado = 'ok' AND (momento AT TIME ZONE 'UTC')::date = ANY(%s::date[])
+                 GROUP BY 1) d
+           CROSS JOIN (VALUES ('volumen'), ('tono')) AS m(metrica)
+           ON CONFLICT (fecha, metrica) DO UPDATE SET valor = EXCLUDED.valor""",
+        [sorted({str(x) for x in dias})],
+    )
