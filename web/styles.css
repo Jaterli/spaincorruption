@@ -97,6 +97,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .grav { display: inline-block; min-width: 26px; text-align: center; font-weight: 650; border-radius: 4px; padding: 0 4px; border: 1px solid var(--axis); }
 .grav.alta { border-color: var(--crit); color: var(--crit); }
 td.medio { color: var(--text-secondary); white-space: nowrap; }
+.mas-medios { color: var(--text-secondary); cursor: help; border-bottom: 1px dotted currentColor; }
 td.fecha { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 .vacio { background: var(--surface-1); border-radius: 12px; padding: 20px; margin-bottom: 16px; }

@@ -89,19 +89,33 @@ def contraste(fuente: str | None = None):
 @app.get("/api/noticias")
 def noticias(periodo: str | None = None, min_gravedad: float = 1, q: str | None = Query(None, max_length=100),
              limite: int = Query(50, ge=1, le=500)):
-    sql = ["SELECT titulo, url, fecha, medio, fuente, gravedad, fase, motivo, puntuador",
-           "FROM noticias WHERE relevante AND gravedad >= %s"]
-    args: list = [min_gravedad]
+    """Un caso por fila (las noticias con el mismo titular agrupadas): la más grave y, a
+    igualdad, la primera publicada, con cuántas noticias y medios lo publicaron."""
+    filtros, args = ["relevante", "gravedad >= %s"], [min_gravedad]
     if periodo:
-        sql.append("AND to_char(fecha, 'YYYY-MM-DD') LIKE %s")
+        filtros.append("to_char(fecha, 'YYYY-MM-DD') LIKE %s")
         args.append(periodo + "%")
     if q:
-        sql.append("AND titulo ILIKE %s")
+        filtros.append("titulo ILIKE %s")
         args.append(f"%{q}%")
-    sql.append("ORDER BY gravedad DESC, fecha DESC LIMIT %s")
     args.append(limite)
+    sql = f"""
+        WITH n AS (
+            SELECT id, titulo, url, fecha, medio, fuente, gravedad, fase, motivo, puntuador, historia
+            FROM noticias WHERE {" AND ".join(filtros)}
+        ), caso AS (
+            SELECT DISTINCT ON (historia) * FROM n ORDER BY historia, gravedad DESC, fecha, id
+        ), cuenta AS (
+            SELECT historia, COUNT(*)::int AS noticias, COUNT(DISTINCT medio)::int AS medios,
+                   (array_agg(DISTINCT medio))[1:15] AS lista_medios
+            FROM n GROUP BY historia
+        )
+        SELECT c.titulo, c.url, c.fecha, c.medio, c.fuente, c.gravedad, c.fase, c.motivo, c.puntuador,
+               k.noticias, k.medios, k.lista_medios
+        FROM caso c JOIN cuenta k USING (historia)
+        ORDER BY c.gravedad DESC, c.fecha DESC LIMIT %s"""
     with conexion() as con:
-        return [dict(r) for r in con.execute(" ".join(sql), args)]
+        return [dict(r) for r in con.execute(sql, args)]
 
 
 # html=True: sirve index.html en "/" y atiende también HEAD (monitores, buscadores, curl -I)

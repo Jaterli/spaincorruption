@@ -34,6 +34,18 @@ CREATE INDEX IF NOT EXISTS ix_noticias_fecha ON noticias (fecha);
 CREATE INDEX IF NOT EXISTS ix_noticias_relevantes ON noticias (fecha, historia) WHERE relevante;
 CREATE INDEX IF NOT EXISTS ix_noticias_pendientes ON noticias (fecha) WHERE relevante IS NULL;
 
+-- Un mismo artículo con varias URLs (El Punt Avui, por ejemplo, publica cada artículo en
+-- www., admin., arrel.…, y GDELT recoge cada una): se guarda una sola vez. La primera vez,
+-- antes de crear el índice, se borran las copias que ya hubiera
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'ux_noticias_copias') THEN
+        DELETE FROM noticias a USING noticias b
+        WHERE a.id > b.id AND a.fecha = b.fecha AND a.medio = b.medio AND a.titulo = b.titulo;
+        CREATE UNIQUE INDEX ux_noticias_copias ON noticias (fecha, medio, md5(titulo));
+    END IF;
+END $$;
+
 -- Estado de las actualizaciones automáticas (clave/valor)
 CREATE TABLE IF NOT EXISTS meta (
     clave TEXT PRIMARY KEY,
@@ -113,10 +125,25 @@ def cerrar():
             _pool = None
 
 
+def _sin_repetidas(noticias):
+    """Quita del lote las URLs repetidas y las copias (mismo medio, día y titular).
+    ON CONFLICT cubre lo que ya está en la tabla; esto, lo repetido dentro del propio lote."""
+    urls, copias, unicas = set(), set(), []
+    for n in noticias:
+        copia = (str(n["fecha"]), n["medio"], n["titulo"])
+        if n["url"] in urls or (n["medio"] is not None and copia in copias):
+            continue
+        urls.add(n["url"])
+        copias.add(copia)
+        unicas.append(n)
+    return unicas
+
+
 def insertar_noticias(con, noticias):
     """Inserta noticias nuevas (ignora URLs repetidas). Devuelve cuántas se añadieron."""
     if not noticias:
         return 0
+    noticias = _sin_repetidas(noticias)
     cols = ["url", "titulo", "resumen", "fecha", "medio", "idioma", "fuente", "historia"]
     arrays = [[n[c] for n in noticias] for c in cols]
     cur = con.execute(
@@ -125,7 +152,7 @@ def insertar_noticias(con, noticias):
            FROM unnest(%s::text[], %s::text[], %s::text[], %s::text[],
                        %s::text[], %s::text[], %s::text[], %s::text[])
                 AS x(u, t, r, f, m, i, fu, h)
-           ON CONFLICT (url) DO NOTHING""",
+           ON CONFLICT DO NOTHING""",
         arrays,
     )
     return cur.rowcount
@@ -190,9 +217,7 @@ def insertar_noticias_puntuadas(con, noticias):
     """Como insertar_noticias, pero con la puntuación ya calculada (keywords)."""
     if not noticias:
         return 0
-    # La misma URL puede salir en dos ficheros del histórico: ON CONFLICT no admite
-    # duplicados dentro del mismo INSERT
-    unicas = list({n["url"]: n for n in noticias}.values())
+    unicas = _sin_repetidas(noticias)
     cols = ["url", "titulo", "fecha", "medio", "idioma", "historia", "fase", "motivo"]
     arrays = [[n[c] for n in unicas] for c in cols]
     arrays += [[bool(n["relevante"]) for n in unicas], [n["gravedad"] for n in unicas]]
@@ -203,7 +228,7 @@ def insertar_noticias_puntuadas(con, noticias):
            FROM unnest(%s::text[], %s::text[], %s::text[], %s::text[], %s::text[], %s::text[],
                        %s::text[], %s::text[], %s::boolean[], %s::real[])
                 AS x(u, t, f, m, i, h, fa, mo, r, g)
-           ON CONFLICT (url) DO NOTHING""",
+           ON CONFLICT DO NOTHING""",
         arrays,
     )
     return cur.rowcount

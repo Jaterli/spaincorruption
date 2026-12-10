@@ -385,6 +385,12 @@ async function cargarNoticias() {
     r.insertCell().appendChild(a);
     r.insertCell().textContent = n.fase || "";
     const md = r.insertCell(); md.className = "medio"; md.textContent = n.medio || "";
+    if (n.medios > 1) {
+      const mas = document.createElement("span");
+      mas.className = "mas-medios"; mas.textContent = ` y ${n.medios - 1} más`;
+      mas.title = n.lista_medios.join(", ") + (n.medios > n.lista_medios.length ? "…" : "");
+      md.appendChild(mas);
+    }
   }
 }
 
