@@ -31,6 +31,7 @@ entorno = Environment(loader=FileSystemLoader(PLANTILLAS), autoescape=select_aut
 entorno.filters["fecha_larga"] = lambda d: f"{d.day} de {MESES[d.month - 1]} de {d.year}"
 entorno.filters["color_partido"] = lambda p: f"var({COLORES.get(p, '--otro')})"
 entorno.filters["urlq"] = lambda s: quote(s, safe="")
+entorno.filters["fecha_iso_larga"] = lambda s: entorno.filters["fecha_larga"](date.fromisoformat(str(s)[:10]))
 
 
 @lru_cache(maxsize=1)
@@ -49,7 +50,7 @@ def ultimas(casos, orden, sitio):
     jsonld = {
         "@context": "https://schema.org", "@type": "ItemList", "name": "Últimas noticias de corrupción en España",
         "url": url, "numberOfItems": len(casos),
-        "itemListElement": [{"@type": "ListItem", "position": i, "name": c["resumen"], "url": f"{url}#caso-{c['id']}"}
+        "itemListElement": [{"@type": "ListItem", "position": i, "name": c["resumen"], "url": sitio + c["url"]}
                             for i, c in enumerate(casos[:30], 1)],
     }
     return entorno.get_template("ultimas.html").render(
@@ -68,7 +69,7 @@ def feed(casos, sitio):
 
     items = []
     for c in casos:
-        enlace = f"{url}#caso-{c['id']}"
+        enlace = sitio + c["url"]
         medios = ", ".join(e["medio"] for e in c["enlaces"])
         partidos = f" · Partidos implicados según el titular: {', '.join(c['partidos'])}" if c["partidos"] else ""
         fase = c["fase"] or "mención"
@@ -83,3 +84,37 @@ def feed(casos, sitio):
             f'<atom:link href="{url}feed.xml" rel="self" type="application/rss+xml"/>'
             f"<description>Los casos de corrupción que publica la prensa española, resumidos y con los medios que los publicaron.</description>"
             f"<language>es-es</language><lastBuildDate>{ahora}</lastBuildDate>{''.join(items)}</channel></rss>")
+
+
+def version_imagen(c):
+    """Cambia cuando cambia lo que dibuja la imagen: así las redes no muestran una antigua"""
+    import hashlib
+    clave = f"{c['resumen']}|{c['fase']}|{','.join(c['partidos'])}|{c['medios']}|{c['ultima']}"
+    return hashlib.md5(clave.encode()).hexdigest()[:8]
+
+
+def caso(c, otros, sitio):
+    url = sitio + c["url"]
+    imagen = f"{sitio}/caso/{c['id']}/imagen.png?v={version_imagen(c)}"
+    autor = {"@type": "Organization", "name": NOMBRE, "url": f"{sitio}/"}
+    jsonld = {
+        "@context": "https://schema.org", "@type": "Article", "headline": c["resumen"][:110],
+        "description": c["contexto"] or c["resumen"], "inLanguage": "es", "url": url, "mainEntityOfPage": url,
+        "image": [imagen], "datePublished": c["primera"].isoformat(), "dateModified": c["ultima"].isoformat(),
+        "author": autor, "publisher": autor,
+        # Las noticias en las que se basa, de cada medio
+        "citation": [{"@type": "NewsArticle", "url": e["url"], "publisher": {"@type": "Organization", "name": e["medio"]}}
+                     for e in c["enlaces"][:30]],
+    }
+    return entorno.get_template("caso.html").render(
+        c=c, otros=otros, url=url, imagen=imagen, sitio=sitio, nombre=NOMBRE, estilos=_recursos(),
+        jsonld=json.dumps(jsonld, ensure_ascii=False).replace("</", "<\\/"))
+
+
+def aviso(titulo, texto, sitio):
+    """Página sencilla para «no existe» o «retirado»"""
+    return entorno.from_string("""{% extends "base.html" %}{% block titulo %}{{ titulo }} · {{ nombre }}{% endblock %}
+{% block meta %}<meta name="robots" content="noindex">{% endblock %}
+{% block contenido %}<main class="max-w-[760px]"><a href="/ultimas-noticias/" class="mb-[18px] inline-block text-sm no-underline">← Últimas noticias</a>
+<h1 class="mb-3 text-[28px] font-bold tracking-tight">{{ titulo }}</h1><p>{{ texto }}</p></main>{% endblock %}""").render(
+        titulo=titulo, texto=texto, sitio=sitio, nombre=NOMBRE, estilos=_recursos())

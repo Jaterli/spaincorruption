@@ -222,6 +222,16 @@ Las claves (Gemini, Groq, Guardian) van en `.env` o en las variables de entorno 
 - El servidor redacta los resúmenes nuevos cada 15 minutos (`RESUMENES_PETICIONES` peticiones de 20 casos); `python cli.py resumir` los hace de una vez. La portada enseña los 5 últimos (`/api/ultimas`).
 - Las noticias no se borran: el índice histórico las necesita. Lo que caduca es la sección, que solo muestra la última semana.
 
+### Página de cada caso
+
+Cada caso de la sección tiene su página, `/caso/<titular>-<id>/` (`corrupcion/plantillas/caso.html`), que es lo que se comparte: titular y párrafo propios, fase, partidos, fechas, los medios con enlace a cada noticia, botones para compartir (menú del sistema, copiar enlace, WhatsApp, X, Telegram, Facebook, LinkedIn y correo; enlaces normales, sin scripts de terceros), otros casos recientes y datos estructurados `Article` con las noticias originales como `citation`.
+
+- **El id no cambia nunca** (`casos_pagina`): si el titular se reescribe o dos casos se funden al agrupar, la dirección antigua redirige (301) a la canónica. Las páginas no caducan.
+- **Imagen para compartir** propia (`/caso/<id>/imagen.png`, `corrupcion/imagen.py`, Pillow): el titular, la fase, los partidos y los medios. Su dirección lleva una versión que cambia con el caso.
+- **Revisión automática**: antes de publicarse, otra llamada al modelo compara titular y párrafo con los titulares originales y descarta los que añaden o cambian datos (cargos, instituciones, cifras, fase, opiniones presentadas como hechos). Solo se publica lo revisado.
+- **Retirar un caso** (rectificación): `python cli.py ocultar /caso/...-<id>/`; la página responde 410 y sale de las listas, el feed y el sitemap. `--mostrar` lo deshace.
+- Todas las páginas de caso van al sitemap.
+
 ### Gobiernos y partidos
 
 - **Gobiernos** (`corrupcion/gobiernos.py`): fechas de toma de posesión y cese de cada presidente (BOE). La gráfica mensual los marca con bandas y bajo ella se da el índice medio de cada uno (carga de sus meses entre sus titulares). **Al investir un nuevo presidente hay que cerrar el último tramo y añadir el nuevo Gobierno.**

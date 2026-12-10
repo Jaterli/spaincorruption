@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block titulo %}{{ nombre }}{% endblock %}</title>
+{% block meta %}{% endblock %}
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="alternate" type="application/rss+xml" title="Últimas noticias de corrupción" href="{{ sitio }}/ultimas-noticias/feed.xml">
+<meta name="theme-color" content="#f6f6f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
+{% for css in estilos %}
+<link rel="stylesheet" href="{{ css }}">
+{% endfor %}
+</head>
+<body>
+<div class="mx-auto min-h-screen max-w-[1180px] bg-superficie-0 px-[clamp(16px,4vw,48px)] pt-7 pb-16">
+  {% block contenido %}{% endblock %}
+  <footer class="mt-12 border-t border-rejilla pt-5 text-[13px]/relaxed text-texto-2">
+    <p class="mb-3.5 max-w-[760px]">Este índice mide la corrupción que aparece en las noticias, no la corrupción real. Los titulares son los que publicaron los medios: aparecer en ellos no implica culpabilidad, y rige la presunción de inocencia.</p>
+    <div class="flex flex-col items-start gap-x-8 gap-y-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      <p class="m-0">Un proyecto de <a class="border-b border-transparent text-texto-2 no-underline transition-colors hover:border-current hover:text-texto" href="https://jaterli.com" target="_blank" rel="noopener">Jaterli</a><span class="mx-2 text-eje" aria-hidden="true">·</span>Datos: GDELT, CGPJ, Transparency International y Banco Mundial</p>
+      <nav aria-label="Información legal">
+        <ul class="m-0 flex list-none flex-wrap items-center p-0">
+          <li><a href="/aviso-legal/" class="border-b border-transparent text-texto-2 no-underline transition-colors hover:border-current hover:text-texto">Aviso legal</a></li>
+          <li><span class="mx-2 text-eje" aria-hidden="true">·</span><a href="/privacidad/" class="border-b border-transparent text-texto-2 no-underline transition-colors hover:border-current hover:text-texto">Privacidad</a></li>
+          <li><span class="mx-2 text-eje" aria-hidden="true">·</span><a href="/cookies/" class="border-b border-transparent text-texto-2 no-underline transition-colors hover:border-current hover:text-texto">Cookies</a></li>
+        </ul>
+      </nav>
+    </div>
+  </footer>
+</div>
+{% block scripts %}{% endblock %}
+</body>
+</html>

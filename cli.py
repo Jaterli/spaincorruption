@@ -9,6 +9,7 @@
   python cli.py anuales                           # CGPJ, IPC y Banco Mundial
   python cli.py puntuar [--puntuador gemini] [--limite 500] [--repuntuar]
   python cli.py agrupar [--desde 2026-01-01]      # une los titulares parecidos en un caso
+  python cli.py ocultar /caso/...-3f9a1c2b7e/      # retira un caso (rectificación); --mostrar lo deshace
   python cli.py resumir [--dias 7]                # resumen de los casos recientes (IA)
   python cli.py partidos [--paralelo 6]           # partido implicado en cada caso (IA)
   python cli.py indice [--granularidad anio]
@@ -65,6 +66,17 @@ def cmd_agrupar(a):
 def cmd_resumir(a):
     with conexion() as con:
         resumenes.resumir_pendientes(con, dias=a.dias)
+
+
+def cmd_ocultar(a):
+    """Retira un caso (petición de rectificación): su página responde 410 y sale de las listas"""
+    id_ = a.caso.rstrip("/").rsplit("-", 1)[-1]
+    with conexion() as con:
+        fila = con.execute("SELECT historia FROM casos_pagina WHERE id = %s", [id_]).fetchone()
+        if not fila:
+            sys.exit(f"No hay ningún caso con el id {id_}")
+        n = con.execute("UPDATE casos_pagina SET oculto = %s WHERE historia = %s", [not a.mostrar, fila["historia"]]).rowcount
+    print(f"Caso {id_} {'visible de nuevo' if a.mostrar else 'retirado'} ({n} dirección/es).")
 
 
 def cmd_puntuar(a):
@@ -157,6 +169,11 @@ def main():
     rs = sub.add_parser("resumir", help="redacta con IA el resumen de los casos recientes (últimas noticias)")
     rs.add_argument("--dias", type=int, default=resumenes.DIAS)
     rs.set_defaults(f=cmd_resumir)
+
+    oc = sub.add_parser("ocultar", help="retira un caso de la web (petición de rectificación)")
+    oc.add_argument("caso", help="id del caso o su dirección (/caso/...-3f9a1c2b7e/)")
+    oc.add_argument("--mostrar", action="store_true", help="deshace la retirada")
+    oc.set_defaults(f=cmd_ocultar)
 
     pa = sub.add_parser("partidos", help="clasifica con Gemini el partido implicado en cada caso")
     pa.add_argument("--max-peticiones", type=int, help="por defecto, hasta terminar o agotar la cuota")

@@ -10,6 +10,7 @@ interface Caso {
   gravedad: number;
   medios: number;
   partidos: string[];
+  url: string;
 }
 
 const fecha = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("es-ES", { day: "numeric", month: "long" });
@@ -33,7 +34,7 @@ export function UltimasPanel() {
         <ul className="m-0 list-none divide-y divide-rejilla p-0">
           {casos.map((c) => (
             <li key={c.id} className="py-2.5">
-              <a href={`/ultimas-noticias/#caso-${c.id}`} className="font-semibold no-underline hover:underline">{c.resumen}</a>
+              <a href={c.url} className="font-semibold no-underline hover:underline">{c.resumen}</a>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-texto-2">
                 <span>{fecha(c.ultima)}</span>
                 <span>{c.fase ? c.fase[0].toUpperCase() + c.fase.slice(1) : "Mención"}</span>

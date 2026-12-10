@@ -65,6 +65,19 @@ CREATE TABLE IF NOT EXISTS casos_resumen (
     creado    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+ALTER TABLE casos_resumen ADD COLUMN IF NOT EXISTS contexto TEXT;
+
+-- Página propia de cada caso (/caso/<titular>-<id>/). El id no cambia nunca: si dos casos se
+-- funden al agrupar, los dos id apuntan a la misma historia y el más antiguo es el canónico
+-- (el otro redirige). oculto = retirado a petición (rectificación): la página responde 410
+CREATE TABLE IF NOT EXISTS casos_pagina (
+    id        TEXT PRIMARY KEY,
+    historia  TEXT NOT NULL,
+    creado    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    oculto    BOOLEAN NOT NULL DEFAULT false
+);
+CREATE INDEX IF NOT EXISTS ix_casos_pagina_historia ON casos_pagina (historia);
+
 -- Estado de las actualizaciones automáticas (clave/valor)
 CREATE TABLE IF NOT EXISTS meta (
     clave TEXT PRIMARY KEY,

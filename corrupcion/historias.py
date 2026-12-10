@@ -53,8 +53,9 @@ def parecido(a, b, idf):
     return pc / (min(peso(a), peso(b)) or 1)
 
 
-def grupos(filas, idf):
-    """filas: [{id, fecha, titulo, historia}] ordenadas por fecha. Devuelve {historia: historia_final}."""
+def grupos(filas, idf, preferidas=frozenset()):
+    """filas: [{id, fecha, titulo, historia}] ordenadas por fecha. Devuelve {historia: historia_final}.
+    preferidas: claves que, si están en un grupo, le dan nombre (las que ya tienen página)."""
     padre = {}
     extremos = {}  # raíz → (primera fecha, última fecha) del grupo
 
@@ -95,14 +96,15 @@ def grupos(filas, idf):
                 continue
             padre[rj] = ri
             extremos[ri] = (min(a1, a2), max(b1, b2))
-    # Representante de cada grupo: la historia con más noticias
+    # Representante de cada grupo: la que ya tiene página (su dirección no debe cambiar) y, si no,
+    # la historia con más noticias
     tam = Counter(f["historia"] for f in filas)
     miembros = defaultdict(list)
     for h in tam:
         miembros[raiz(h)].append(h)
     final = {}
     for hs in miembros.values():
-        rep = max(hs, key=lambda h: (tam[h], h))
+        rep = max(hs, key=lambda h: (h in preferidas, tam[h], h))
         for h in hs:
             final[h] = rep
     return final
@@ -124,7 +126,8 @@ def agrupar(con, desde=None, log=print):
     # Se parte siempre de la clave original de cada titular (no de la ya agrupada): el resultado
     # no depende de agrupaciones anteriores y se sabe qué variantes forman cada caso
     base = [{**f, "historia": clave_historia(f["titulo"])} for f in filas]
-    final = grupos(base, idf)
+    con_pagina = {r["historia"] for r in con.execute("SELECT DISTINCT historia FROM casos_pagina")}
+    final = grupos(base, idf, frozenset(con_pagina))
     cambios = [(f["id"], final[b["historia"]]) for f, b in zip(filas, base) if final[b["historia"]] != f["historia"]]
     if cambios:
         ids, hs = zip(*cambios)
@@ -146,5 +149,18 @@ def agrupar(con, desde=None, log=print):
             UPDATE casos_partido c SET partidos = u.partidos
             FROM u WHERE c.historia = u.r AND c.partidos IS DISTINCT FROM u.partidos""",
             [reps, ["\x1f".join(ms) for ms in miembros]])
+    # Páginas y resúmenes de las historias que han quedado dentro de otra: pasan a la que da
+    # nombre al grupo (las páginas conservan su id: su dirección redirige a la canónica)
+    movidas = [(h, r) for h, r in final.items() if h != r and h in con_pagina]
+    if movidas:
+        hs, rs = map(list, zip(*movidas))
+        con.execute("""UPDATE casos_pagina p SET historia = x.r FROM unnest(%s::text[], %s::text[]) AS x(h, r)
+                       WHERE p.historia = x.h""", [hs, rs])
+        # Un solo resumen por caso: si varias variantes tenían uno y el grupo no, pasa el primero
+        con.execute("""UPDATE casos_resumen c SET historia = x.r
+                       FROM (SELECT DISTINCT ON (y.r) y.h, y.r FROM unnest(%s::text[], %s::text[]) AS y(h, r)
+                             JOIN casos_resumen e ON e.historia = y.h ORDER BY y.r, y.h) x
+                       WHERE c.historia = x.h AND NOT EXISTS (SELECT 1 FROM casos_resumen d WHERE d.historia = x.r)""",
+                    [hs, rs])
     log(f"Historias: {len(cambios)} noticias cambian de caso")
     return len(cambios)
