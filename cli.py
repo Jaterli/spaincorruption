@@ -3,6 +3,8 @@
   python cli.py descargar --fuente gdelt --desde 2023-01-01 --hasta 2023-12-31
   python cli.py descargar --fuente guardian --desde 2010-01-01
   python cli.py gkg                               # ficheros GKG de GDELT pendientes (cada 15 min)
+  python cli.py sql-bigquery                      # consulta del histórico GKG para BigQuery
+  python cli.py importar-gkg 2017.csv 2018.csv …  # carga el CSV exportado de BigQuery
   python cli.py rss                               # titulares de hoy de los medios españoles
   python cli.py anuales                           # CGPJ, IPC y Banco Mundial
   python cli.py puntuar [--puntuador gemini] [--limite 500] [--repuntuar]
@@ -17,7 +19,7 @@ from datetime import date
 
 from corrupcion import actualizacion, indice, puntuacion
 from corrupcion.db import conexion, insertar_noticias
-from corrupcion.fuentes import gdelt, guardian
+from corrupcion.fuentes import gdelt, gkg_historico, guardian
 
 
 def _fecha(s):
@@ -37,6 +39,15 @@ def cmd_gkg(a):
     actualizacion.actualizar_gkg()
 
 
+def cmd_sql_bigquery(a):
+    print(gkg_historico.sql())
+
+
+def cmd_importar_gkg(a):
+    with conexion() as con:
+        gkg_historico.importar(con, a.ficheros)
+
+
 def cmd_puntuar(a):
     with conexion() as con:
         n = puntuacion.puntuar_pendientes(con, a.puntuador, a.limite, a.repuntuar)
@@ -49,9 +60,11 @@ def cmd_indice(a):
     if not datos:
         print("No hay noticias puntuadas todavía.")
         return
-    print(f"{'periodo':<9}{'índice':>8}{'casos':>7}{'grav.':>7}{'graves':>8}")
+    print(f"Índice calculado por {datos[0]['base']}")
+    print(f"{'periodo':<9}{'índice':>8}{'casos':>7}{'grav.':>7}{'graves':>8}{'titulares':>11}")
     for d in datos:
-        print(f"{d['periodo']:<9}{d['indice']:>8}{d['historias']:>7}{d['gravedad']:>7}{d['graves']:>8}")
+        print(f"{d['periodo']:<9}{d['indice'] if d['indice'] is not None else '–':>8}{d['historias']:>7}"
+              f"{d['gravedad']:>7}{d['graves']:>8}{d.get('titulares') or '':>11}")
 
 
 def cmd_rss(a):
@@ -105,6 +118,12 @@ def main():
     d.set_defaults(f=cmd_descargar)
 
     sub.add_parser("gkg", help="procesa los ficheros GKG de GDELT pendientes").set_defaults(f=cmd_gkg)
+
+    sub.add_parser("sql-bigquery", help="imprime la consulta del histórico GKG para BigQuery"
+                   ).set_defaults(f=cmd_sql_bigquery)
+    ig = sub.add_parser("importar-gkg", help="carga el histórico GKG exportado de BigQuery (CSV)")
+    ig.add_argument("ficheros", nargs="+", help="CSV ordenados por momento (p. ej. uno por año)")
+    ig.set_defaults(f=cmd_importar_gkg)
 
     pu = sub.add_parser("puntuar", help="calcula la gravedad de las noticias pendientes")
     pu.add_argument("--puntuador", choices=list(puntuacion.PUNTUADORES))

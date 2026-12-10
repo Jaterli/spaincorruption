@@ -270,8 +270,8 @@ function tabla(cont, cabeceras, filas) {
 
 const TABLAS = {
   indice: () => tabla($("#t-indice"),
-    ["Periodo", "Índice", "Casos", "Noticias", "Gravedad media", "Condenas (≥8)"],
-    [...estado.serie].reverse().map((d) => [etiquetaPeriodo(d.periodo, true), num(d.indice, 1), num(d.historias), num(d.noticias), num(d.gravedad, 1), num(d.graves)])),
+    ["Periodo", "Índice", "Casos", "Noticias", "Gravedad media", "Condenas (≥8)", "Titulares (GKG)"],
+    [...estado.serie].reverse().map((d) => [etiquetaPeriodo(d.periodo, true), num(d.indice, 1), num(d.historias), num(d.noticias), num(d.gravedad, 1), num(d.graves), num(d.titulares)])),
   contraste: () => tabla($("#t-contraste"),
     ["Año", "Índice noticias", "Procesados (CGPJ)", "Condenas (CGPJ)", "Absoluciones (CGPJ)", "IPC (TI)", "Control corrupción (BM)"],
     [...estado.contraste].reverse().map((d) => [d.periodo, num(d.indice, 1), num(d.procesados), num(d.condenas), num(d.absoluciones), num(d.ipc), num(d.wgi, 1)])),
@@ -283,7 +283,8 @@ function pintarGraficos() {
   const irA = (d) => { estado.periodo = d.periodo; cargarNoticias(); $("#titulo-noticias").scrollIntoView({ behavior: "smooth" }); };
   grafLinea($("#g-indice"), s, {
     campo: "indice", ref: 100, nombre: "Índice", alPulsar: irA,
-    filasTip: (d) => [[num(d.indice, 1), "índice", true], [num(d.historias), "casos"], [num(d.graves), "condenas (≥8)"]],
+    filasTip: (d) => [[num(d.indice, 1), "índice", true], [num(d.historias), "casos"], [num(d.graves), "condenas (≥8)"],
+      ...(d.titulares ? [[num(d.titulares), "titulares de prensa"]] : [])],
   });
   ejeXLinea($("#g-indice"), s);
   grafBarras($("#g-casos"), s, {

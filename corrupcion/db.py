@@ -170,6 +170,45 @@ def guardar_fichero_gkg(con, momento, estado, est=None, noticias=0):
     )
 
 
+def guardar_ficheros_gkg(con, filas):
+    """Lote de ficheros de 15 min del histórico: (momento, total, corrupcion, suma_tono, noticias).
+    No toca los que ya estén (los del día a día mandan)."""
+    if not filas:
+        return
+    m, t, c, s, n = (list(x) for x in zip(*filas))
+    con.execute(
+        """INSERT INTO gkg_ficheros (momento, estado, total, corrupcion, suma_tono, noticias)
+           SELECT m, 'ok', t, c, s, n
+           FROM unnest(%s::timestamptz[], %s::int[], %s::int[], %s::float8[], %s::int[])
+                AS x(m, t, c, s, n)
+           ON CONFLICT (momento) DO NOTHING""",
+        [m, t, c, s, n],
+    )
+
+
+def insertar_noticias_puntuadas(con, noticias):
+    """Como insertar_noticias, pero con la puntuación ya calculada (keywords)."""
+    if not noticias:
+        return 0
+    # La misma URL puede salir en dos ficheros del histórico: ON CONFLICT no admite
+    # duplicados dentro del mismo INSERT
+    unicas = list({n["url"]: n for n in noticias}.values())
+    cols = ["url", "titulo", "fecha", "medio", "idioma", "historia", "fase", "motivo"]
+    arrays = [[n[c] for n in unicas] for c in cols]
+    arrays += [[bool(n["relevante"]) for n in unicas], [n["gravedad"] for n in unicas]]
+    cur = con.execute(
+        """INSERT INTO noticias (url, titulo, fecha, medio, idioma, historia, fase, motivo,
+                                 relevante, gravedad, fuente, puntuador)
+           SELECT u, t, f::date, m, i, h, fa, mo, r, g, 'gkg', 'keywords'
+           FROM unnest(%s::text[], %s::text[], %s::text[], %s::text[], %s::text[], %s::text[],
+                       %s::text[], %s::text[], %s::boolean[], %s::real[])
+                AS x(u, t, f, m, i, h, fa, mo, r, g)
+           ON CONFLICT (url) DO NOTHING""",
+        arrays,
+    )
+    return cur.rowcount
+
+
 def recalcular_serie_gkg(con, dias):
     """Serie diaria de cobertura a partir de los ficheros GKG de esos días (fechas UTC):
        volumen = % de titulares de medios españoles que tratan de corrupción

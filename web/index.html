@@ -45,7 +45,7 @@
       <h2>Histórico del nivel de corrupción</h2>
       <button class="enlace" data-tabla="indice">Ver tabla</button>
     </div>
-    <p class="nota">100 = nivel medio de todo el periodo. Suma la gravedad de los casos de cada mes o año y la compara con esa media. Pulsa un punto para ver sus noticias. El mes o año en curso se añade cuando termina.</p>
+    <p class="nota">100 = nivel medio de todo el periodo. Suma la gravedad de los casos de cada mes o año, la divide entre los titulares de prensa publicados ese periodo y la compara con esa media. Pulsa un punto para ver sus noticias. El mes o año en curso se añade cuando termina.</p>
     <p class="nota aviso-relleno" id="aviso-relleno" hidden></p>
     <div class="grafico" id="g-indice"></div>
     <div class="tabla-datos" id="t-indice" hidden></div>
@@ -109,11 +109,12 @@
   <section class="panel metodo" id="metodo">
     <h2>Cómo se calcula</h2>
     <ol>
-      <li><strong>Noticias.</strong> Los ficheros del GKG de GDELT (los titulares de cientos de medios españoles, cada 15 minutos), los RSS de diez medios españoles (cada hora) y, cuando está activado, The Guardian. Se descargan solas y acumulan archivo desde que la app empezó a leerlas.</li>
+      <li><strong>Noticias.</strong> Los ficheros del GKG de GDELT (los titulares de cientos de medios españoles, cada 15 minutos), los RSS de diez medios españoles (cada hora) y, cuando está activado, The Guardian. Se descargan solas y acumulan archivo desde que la app empezó a leerlas. El histórico del GKG, desde septiembre de 2019 (cuando GDELT empezó a guardar los titulares), sale de su copia en Google BigQuery.</li>
       <li><strong>Filtro.</strong> Se descartan titulares sin términos de corrupción y el ruido habitual (p. ej. «corrupción de menores»).</li>
       <li><strong>Gravedad 1–10</strong> según la fase: 1–2 sospecha, 3–4 denuncia o investigación, 5 imputación o detención, 6–7 procesamiento o juicio, 8 condena, 9 sentencia firme. Suma +1 si hay un alto cargo y +1 si hay millones de euros.</li>
       <li><strong>Casos.</strong> Las noticias con titular casi idéntico se agrupan en un caso, con la gravedad más alta.</li>
-      <li><strong>Índice</strong> = suma de gravedad de los casos del periodo ÷ media de todos los periodos × 100.</li>
+      <li><strong>Densidad</strong> = suma de gravedad de los casos del periodo por cada 10.000 titulares de medios españoles. GDELT no recoge siempre la misma cantidad de prensa (en 2022, la mitad de titulares que en 2024); contar casos en bruto confundiría «menos prensa recogida» con «menos corrupción».</li>
+      <li><strong>Índice</strong> = densidad del periodo ÷ densidad media de todos los periodos × 100. Se calcula con los ficheros GKG, la única fuente que dice cuántos titulares hubo en total; con los RSS o The Guardian seleccionados se usa la suma de gravedad sin dividir.</li>
     </ol>
     <p><strong>Datos de contraste.</strong> <a href="https://www.poderjudicial.es/cgpj/es/Temas/Transparencia/Repositorio-de-datos-sobre-procesos-por-corrupcion/" rel="noopener">Repositorio de procesos por corrupción del CGPJ</a> (informe anual), <a href="https://www.transparency.org/en/cpi" rel="noopener">Índice de Percepción de la Corrupción</a> de Transparency International (vía Our World in Data) y el indicador de <a href="https://data.worldbank.org/indicator/GOV_WGI_CC_SC" rel="noopener">Control de la Corrupción del Banco Mundial</a> (CC BY 4.0).</p>
     <p class="aviso">Ojo: esto mide la <em>corrupción que aparece en las noticias</em>, no la corrupción real. Influyen la agenda de los medios, los ciclos electorales, lo lentos que son los juicios y cuántos medios cubre cada fuente en cada año.</p>

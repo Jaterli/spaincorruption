@@ -5,8 +5,19 @@ Por periodo (mes o año):
   carga       suma de la gravedad máxima de cada historia
   gravedad    gravedad media de las historias
   graves      historias con gravedad >= 8 (condenas)
-  indice      carga del periodo / carga media de todos los periodos × 100
-              (100 = nivel medio del histórico; 150 = un 50 % por encima)
+  titulares   (solo GKG) titulares de medios españoles publicados en el periodo
+  densidad    (solo GKG) carga por cada 10.000 titulares
+  indice      densidad del periodo / densidad media de todos los periodos × 100
+              (100 = nivel medio del histórico; 150 = un 50 % por encima).
+              Sin GKG (otras fuentes, o antes de tener ficheros) se usa la carga absoluta.
+  base        "titulares" o "casos": cómo se ha calculado el índice
+
+Por qué por titulares: GDELT no recoge siempre la misma cantidad de prensa (en 2022, la
+mitad de titulares que en 2024). Contando casos en bruto, un año con menos prensa
+recogida parecería un año con menos corrupción. El GKG es la única fuente que dice
+cuántos titulares hubo en total, así que con «todas» el índice usa solo el GKG si lo hay:
+mezclar en el numerador los RSS (que solo existen desde que la app está en marcha)
+inflaría los periodos recientes.
   parcial     True para el periodo en curso (mes o año aún sin terminar). No entra
               en la media de referencia: compararía un mes a medias con meses completos.
 """
@@ -16,8 +27,20 @@ from statistics import mean
 PERIODO_SQL = {"mes": "to_char(fecha, 'YYYY-MM')", "anio": "to_char(fecha, 'YYYY')"}
 
 
+def _titulares(con, granularidad):
+    per = PERIODO_SQL[granularidad].replace("fecha", "(momento AT TIME ZONE 'UTC')")
+    filas = con.execute(f"""
+        SELECT {per} AS periodo, SUM(total)::bigint AS titulares
+        FROM gkg_ficheros WHERE estado = 'ok' AND total > 0 GROUP BY periodo
+    """).fetchall()
+    return {f["periodo"]: f["titulares"] for f in filas}
+
+
 def serie(con, granularidad="mes", fuente=None):
     per = PERIODO_SQL[granularidad]
+    titulares = _titulares(con, granularidad) if fuente in (None, "", "gkg") else {}
+    if titulares:
+        fuente = "gkg"
     filtro, args = "", []
     if fuente:
         filtro, args = "AND fuente = %s", [fuente]
@@ -40,11 +63,20 @@ def serie(con, granularidad="mes", fuente=None):
     en_curso = hoy.strftime("%Y-%m") if granularidad == "mes" else str(hoy.year)
     for d in datos:
         d["parcial"] = d["periodo"] >= en_curso
-    completos = [d["carga"] for d in datos if not d["parcial"]] or [d["carga"] for d in datos]
-    base = mean(completos) or 1
-    for d in datos:
-        d["indice"] = round(100 * d["carga"] / base, 1)
         d["gravedad"] = round(d["gravedad"], 2)
+        if titulares:
+            t = titulares.get(d["periodo"])
+            d["titulares"] = t
+            d["densidad"] = round(1e4 * d["carga"] / t, 3) if t else None
+            d["base"] = "titulares"
+        else:
+            d["densidad"] = d["carga"]
+            d["base"] = "casos"
+    medida = [d for d in datos if d["densidad"] is not None]
+    completos = [d["densidad"] for d in medida if not d["parcial"]] or [d["densidad"] for d in medida]
+    base = (mean(completos) if completos else 0) or 1
+    for d in datos:
+        d["indice"] = round(100 * d["densidad"] / base, 1) if d["densidad"] is not None else None
     return datos
 
 

@@ -134,6 +134,24 @@ No hace falta cron: la propia app programa sus descargas (ver abajo). Los datos 
 docker exec spaincorruption_db pg_dump -U corrupcion corrupcion | gzip > ~/backup-spaincorruption-$(date +%F).sql.gz
 ```
 
+### Histórico de cobertura con BigQuery (una sola vez)
+
+El GKG diario solo recupera los últimos 7 días. Los años anteriores (2017–hoy) salen del mismo GKG publicado en BigQuery (`gdelt-bq.gdeltv2.gkg_partitioned`):
+
+1. En [BigQuery](https://console.cloud.google.com/bigquery), en un proyecto **sin facturación** (sandbox), crea un conjunto de datos `gdelt_es` con ubicación **US** (la misma que GDELT).
+2. Pega la salida de `python cli.py sql-bigquery`. Comprueba que estima unos 800 GB y ejecútala **una sola vez**: el terabyte gratuito del mes no da para dos. Crea la tabla `gdelt_es.prensa`, con el total de titulares de medios españoles por fichero de 15 min y los titulares que podrían tratar de corrupción.
+3. Descárgala por años, ordenada: `SELECT * FROM gdelt_es.prensa WHERE momento BETWEEN 20170101000000 AND 20171231235959 ORDER BY momento` → *Guardar resultados* → CSV (Google Drive). Leer esa tabla gasta muy poca cuota.
+4. Súbelos al droplet y cárgalos:
+
+   ```bash
+   scp gkg-*.csv droplet:~/gkg/                 # desde tu PC
+   docker cp ~/gkg spaincorruption_web:/tmp/gkg
+   docker compose exec web sh -c 'python cli.py importar-gkg /tmp/gkg/*.csv'
+   docker compose exec web rm -r /tmp/gkg
+   ```
+
+   Se puede repetir sin duplicar nada. No pisa los ficheros que ya procesó la app.
+
 ### Qué hace la app sola
 
 La imagen Docker arranca la web con `ACTUALIZACION_AUTOMATICA=1`. Ese proceso:
@@ -165,7 +183,8 @@ Las claves (Gemini, Groq, Guardian) van en `.env` o en las variables de entorno 
 | Filtro | El titular debe contener términos de corrupción (malversación, cohecho, soborno, prevaricación…). Se descarta ruido como «corrupción de menores». |
 | Gravedad | 1–2 sospecha · 3–4 denuncia o investigación · 5 imputación o detención · 6–7 procesamiento o juicio · 8 condena · 9 sentencia firme. +1 si hay un alto cargo o partido, +1 si hay millones de euros (máx. 10). |
 | Casos | Los titulares casi idénticos en varios medios se agrupan en un caso, con la gravedad más alta. |
-| Índice | Suma de gravedad de los casos del periodo ÷ media de todos los periodos completos × 100. El mes o año en curso no se dibuja hasta que termina, porque a medias parecería una caída. |
+| Densidad | Suma de gravedad de los casos del periodo por cada 10.000 titulares de medios españoles del GKG. GDELT no recoge siempre la misma cantidad de prensa (en 2022, la mitad de titulares que en 2024): contando casos en bruto, 2022 salía como el año más limpio, y en proporción no lo es. |
+| Índice | Densidad del periodo ÷ densidad media de los periodos completos × 100. Con «Todas» o «GKG» se calcula solo con el GKG, la única fuente con denominador; sumar los RSS, que solo existen desde que la app está en marcha, inflaría los periodos recientes. Con RSS o The Guardian seleccionados se usa la suma de gravedad sin dividir. El mes o año en curso no se dibuja hasta que termina. |
 | Contraste | Panel con una gráfica por serie anual (noticias, CGPJ, IPC, Banco Mundial) sobre los mismos años. No se mezclan en un solo eje porque sus escalas no son comparables. |
 | Cobertura | % de los titulares de medios españoles del GKG de GDELT que pasan el filtro de corrupción, y su tono medio (el de GDELT). Está dividida entre el total, así que no depende de cuántos medios se lean cada día. No se usan los temas que asigna GDELT (`CORRUPTION`, `WB_832_ANTI_CORRUPTION`…): en una prueba, solo 2 de 50 artículos así etiquetados trataban de corrupción. |
 
@@ -178,6 +197,7 @@ cli.py                    línea de comandos
 corrupcion/
   fuentes/gdelt.py        GDELT DOC 2.0 API (histórico; bloqueada) y diagnóstico
   fuentes/gkg.py          ficheros GKG de GDELT (titulares de la prensa española cada 15 min)
+  fuentes/gkg_historico.py  histórico del GKG desde BigQuery (consulta + importador)
   fuentes/guardian.py     The Guardian Open Platform
   fuentes/rss.py          RSS de medios españoles
   fuentes/cgpj.py         Excel anual del repositorio de corrupción del CGPJ
