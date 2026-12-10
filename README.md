@@ -147,7 +147,7 @@ El GKG diario solo recupera los últimos 7 días. Los años anteriores (2017–h
    scp gkg-*.csv droplet:~/gkg/                 # desde tu PC
    docker cp ~/gkg spaincorruption_web:/tmp/gkg
    docker compose exec web sh -c 'python cli.py importar-gkg /tmp/gkg/*.csv'
-   docker compose exec web rm -r /tmp/gkg
+   docker compose exec -u root web rm -r /tmp/gkg   # docker cp lo deja como root: app no puede borrarlo
    ```
 
    Se puede repetir sin duplicar nada. Si cambias el filtro de corrupción (`puntuacion.py`), repite la importación para recalcular la cobertura y ejecuta `python cli.py puntuar --repuntuar --puntuador keywords` para las noticias ya guardadas.

@@ -154,3 +154,15 @@ pre { background: var(--surface-0); padding: 12px; border-radius: 8px; overflow:
 .legal table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 8px 0; }
 .legal th, .legal td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
 .legal th { color: var(--text-secondary); font-weight: 600; }
+
+/* ---------- «Ver más» del listado ---------- */
+.lista-pie { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 16px; }
+.lista-pie .nota { margin: 0; }
+.boton {
+  font: inherit; font-size: 14px; color: var(--text-primary); background: var(--surface-1);
+  border: 1px solid var(--axis); border-radius: 999px; padding: 8px 22px; cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+.boton:hover { border-color: var(--series-1); }
+.boton:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+.boton:disabled { opacity: .6; cursor: progress; }

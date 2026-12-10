@@ -388,41 +388,64 @@ function pintarEstado(est) {
   }
 }
 
-async function cargarNoticias() {
+// ---------- Listado de casos, de 20 en 20 ----------
+const POR_PAGINA = 20;
+const listado = { desde: 0, total: 0, peticion: 0 };
+
+function filaNoticia(tb, n) {
+  const r = tb.insertRow();
+  const g = document.createElement("span");
+  g.className = "grav" + (n.gravedad >= 8 ? " alta" : ""); g.textContent = num(n.gravedad);
+  g.title = n.motivo || "";
+  r.insertCell().appendChild(g);
+  const f = r.insertCell(); f.className = "fecha"; f.textContent = n.fecha;
+  const a = document.createElement("a"); a.href = n.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+  // Algunos medios meten el texto del artículo en el título de la página: se recorta
+  const largo = n.titulo.length > 200;
+  a.textContent = largo ? n.titulo.slice(0, 200).replace(/\s+\S*$/, "") + "…" : n.titulo;
+  if (largo) a.title = n.titulo;
+  r.insertCell().appendChild(a);
+  r.insertCell().textContent = n.fase || "";
+  const md = r.insertCell(); md.className = "medio"; md.textContent = n.medio || "";
+  if (n.medios > 1) {
+    const mas = document.createElement("span");
+    mas.className = "mas-medios"; mas.textContent = ` y ${n.medios - 1} más`;
+    mas.title = n.lista_medios.join(", ") + (n.medios > n.lista_medios.length ? "…" : "");
+    md.appendChild(mas);
+  }
+}
+
+// seguir = false: filtros nuevos, se empieza de cero; true: «Ver más», se añaden filas
+async function cargarNoticias(seguir = false) {
+  seguir = seguir === true;  // también se usa como manejador de eventos (recibe el evento)
+  const yo = ++listado.peticion;  // si llega una respuesta de una búsqueda anterior, se ignora
+  const boton = $("#mas-noticias");
+  boton.disabled = true;
   const filas = await api("noticias", {
-    periodo: estado.periodo, min_gravedad: $("#min-gravedad").value, q: $("#buscar").value.trim(), limite: 100,
+    periodo: estado.periodo, min_gravedad: $("#min-gravedad").value, q: $("#buscar").value.trim(),
+    limite: POR_PAGINA, desde: seguir ? listado.desde : 0,
   });
+  if (yo !== listado.peticion) return;
+  boton.disabled = false;
   $("#titulo-noticias").textContent = estado.periodo
     ? `Noticias de ${etiquetaPeriodo(estado.periodo, true)}` : "Noticias más graves";
   $("#quitar-periodo").hidden = !estado.periodo;
   const tb = $("#lista-noticias");
-  tb.replaceChildren();
-  if (!filas.length) {
+  if (!seguir) { tb.replaceChildren(); listado.desde = 0; listado.total = 0; }
+  if (!filas.length && !seguir) {
     const c = tb.insertRow().insertCell(); c.colSpan = 5; c.textContent = "No hay noticias con estos filtros.";
-    return;
   }
-  for (const n of filas) {
-    const r = tb.insertRow();
-    const g = document.createElement("span");
-    g.className = "grav" + (n.gravedad >= 8 ? " alta" : ""); g.textContent = num(n.gravedad);
-    g.title = n.motivo || "";
-    r.insertCell().appendChild(g);
-    const f = r.insertCell(); f.className = "fecha"; f.textContent = n.fecha;
-    const a = document.createElement("a"); a.href = n.url; a.target = "_blank"; a.rel = "noopener noreferrer";
-    // Algunos medios meten el texto del artículo en el título de la página: se recorta
-    const largo = n.titulo.length > 200;
-    a.textContent = largo ? n.titulo.slice(0, 200).replace(/\s+\S*$/, "") + "…" : n.titulo;
-    if (largo) a.title = n.titulo;
-    r.insertCell().appendChild(a);
-    r.insertCell().textContent = n.fase || "";
-    const md = r.insertCell(); md.className = "medio"; md.textContent = n.medio || "";
-    if (n.medios > 1) {
-      const mas = document.createElement("span");
-      mas.className = "mas-medios"; mas.textContent = ` y ${n.medios - 1} más`;
-      mas.title = n.lista_medios.join(", ") + (n.medios > n.lista_medios.length ? "…" : "");
-      md.appendChild(mas);
-    }
-  }
+  for (const n of filas) filaNoticia(tb, n);
+  listado.desde += filas.length;
+  // Sin total (p. ej. una API antigua en caché), se sigue ofreciendo más mientras lleguen páginas llenas
+  const total = Number(filas[0]?.total);
+  if (Number.isFinite(total)) listado.total = total;
+  else if (!seguir) listado.total = null;
+  const conTotal = Number.isFinite(listado.total) && listado.total > 0;
+  const quedan = conTotal ? listado.total - listado.desde : (filas.length === POR_PAGINA ? POR_PAGINA : 0);
+  $("#cuenta-noticias").textContent = conTotal ? `${num(listado.desde)} de ${num(listado.total)} casos` : "";
+  boton.hidden = quedan <= 0;
+  boton.textContent = conTotal ? `Ver ${num(Math.min(POR_PAGINA, quedan))} más` : "Ver más";
 }
 
 // Índice medio de cada Gobierno, bajo la gráfica principal
@@ -526,6 +549,7 @@ $("#min-gravedad").addEventListener("change", cargarNoticias);
 let espera;
 $("#buscar").addEventListener("input", () => { clearTimeout(espera); espera = setTimeout(cargarNoticias, 300); });
 $("#quitar-periodo").addEventListener("click", () => { estado.periodo = null; cargarNoticias(); });
+$("#mas-noticias").addEventListener("click", () => cargarNoticias(true));
 for (const boton of document.querySelectorAll("[data-tabla]")) {
   boton.addEventListener("click", (e) => {
     const clave = e.target.dataset.tabla;

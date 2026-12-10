@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Índice de corrupción en España</title>
-<link rel="stylesheet" href="/styles.css?v=3">
+<link rel="stylesheet" href="/styles.css?v=4">
 </head>
 <body>
 <div class="viz-root">
@@ -116,6 +116,10 @@
       <thead><tr><th>Grav.</th><th>Fecha</th><th>Titular</th><th>Fase</th><th>Medios</th></tr></thead>
       <tbody id="lista-noticias"></tbody>
     </table>
+    <div class="lista-pie">
+      <span id="cuenta-noticias" class="nota" aria-live="polite"></span>
+      <button type="button" id="mas-noticias" class="boton" hidden>Ver más</button>
+    </div>
   </section>
 
   <section class="panel metodo" id="metodo">
@@ -148,6 +152,6 @@
   </footer>
   <div id="tooltip" class="tooltip" role="status" hidden></div>
 </div>
-<script src="/app.js?v=3"></script>
+<script src="/app.js?v=5"></script>
 </body>
 </html>
