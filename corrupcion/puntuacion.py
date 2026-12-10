@@ -194,10 +194,10 @@ def _parsear_json(texto):
 
 def puntuar_gemini(titulo, resumen=""):
     clave = config.get("GEMINI_API_KEY")
-    modelo = config.get("GEMINI_MODEL", "gemini-2.5-flash")
+    modelo = config.get("GEMINI_MODEL", "gemini-3.5-flash")
     r = requests.post(
         f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent",
-        params={"key": clave},
+        headers={"x-goog-api-key": clave},
         json={
             "contents": [{"parts": [{"text": PROMPT.format(titulo=titulo, resumen=resumen or "-")}]}],
             "generationConfig": {"responseMimeType": "application/json", "temperature": 0},

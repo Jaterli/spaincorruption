@@ -23,7 +23,7 @@ import time
 import traceback
 from datetime import date, datetime, timedelta, timezone
 
-from . import config, puntuacion
+from . import config, partidos, puntuacion
 from .db import (conexion, guardar_anuales, guardar_fichero_gkg, guardar_meta, insertar_noticias,
                  leer_meta, recalcular_serie_gkg)
 from .fuentes import cgpj, gdelt, gkg, guardian, indices, rss
@@ -143,8 +143,20 @@ def actualizar_gkg(log=print):
         if procesados:
             guardar_meta(con, "ultima_gkg", _ahora())
             log(f"GKG: {procesados} ficheros, {nuevas} noticias nuevas, {puntuadas} puntuadas")
+        _clasificar_partidos(con, log)
         return procesados
     return _con_cerrojo(_cerrojo_gkg, LLAVE_GKG, tarea, log)
+
+
+def _clasificar_partidos(con, log):
+    """Partido implicado de los casos nuevos (y, poco a poco, del histórico). Pocas
+    peticiones por ejecución para no agotar la cuota gratuita de Gemini."""
+    if not config.get("GEMINI_API_KEY"):
+        return
+    try:
+        partidos.clasificar_pendientes(con, max_peticiones=int(config.get("PARTIDOS_PETICIONES", 4)), log=log)
+    except Exception:
+        log("Partidos: error\n" + traceback.format_exc())
 
 
 def actualizar_series_anuales(con, log=print):

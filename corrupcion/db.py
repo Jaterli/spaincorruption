@@ -46,6 +46,15 @@ BEGIN
     END IF;
 END $$;
 
+-- Partidos implicados en cada caso, según el clasificador de IA (partidos.py).
+-- partidos = '{}' cuando no se puede identificar ninguno; modelo = 'sin-cargo' si ni se preguntó
+CREATE TABLE IF NOT EXISTS casos_partido (
+    historia    TEXT PRIMARY KEY,
+    partidos    TEXT[] NOT NULL DEFAULT '{}',
+    modelo      TEXT NOT NULL,
+    clasificado TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Estado de las actualizaciones automáticas (clave/valor)
 CREATE TABLE IF NOT EXISTS meta (
     clave TEXT PRIMARY KEY,

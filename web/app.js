@@ -5,7 +5,7 @@ const NS = "http://www.w3.org/2000/svg";
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const num = (v, d = 0) => v == null ? "–" : Number(v).toLocaleString("es-ES", { maximumFractionDigits: d, minimumFractionDigits: d });
 
-const estado = { granularidad: "mes", fuente: "", periodo: null, serie: [], cobertura: [], contraste: [] };
+const estado = { granularidad: "mes", fuente: "", periodo: null, serie: [], cobertura: [], contraste: [], gobiernos: [], partidos: [] };
 
 async function api(ruta, params = {}) {
   const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== "" && v != null));
@@ -81,13 +81,13 @@ function mostrarTip(ev, titulo, filas) {
 const ocultarTip = () => { tip.hidden = true; };
 
 // ---------- Ejes comunes ----------
-function marco(cont, datos, campo, alto, fmtY) {
+function marco(cont, datos, campo, alto, fmtY, maxY) {
   cont.replaceChildren();
   const W = Math.max(cont.clientWidth, 280), H = alto;
   const m = { t: 14, r: 44, b: 26, l: 40 };
   const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img" }, cont);
   const vals = datos.map((d) => d[campo]).filter((v) => v != null);
-  const { tope, ticks } = escalaY(Math.max(...vals, 0));
+  const { tope, ticks } = escalaY(maxY ?? Math.max(...vals, 0));
   const iw = W - m.l - m.r, ih = H - m.t - m.b;
   const y = (v) => m.t + ih - (v / tope) * ih;
   for (const t of ticks) {
@@ -124,12 +124,28 @@ function sinDatos(cont, texto = "Sin datos todavía") {
   cont.replaceChildren(d);
 }
 
-function grafLinea(cont, datos, { campo, alto = 260, fmt = (v) => num(v), ref, filasTip, alPulsar, nombre }) {
+function grafLinea(cont, datos, { campo, alto = 260, fmt = (v) => num(v), ref, filasTip, alPulsar, nombre, bandas = [], maxY }) {
   if (!datos.some((d) => d[campo] != null)) { sinDatos(cont); return; }
-  const f = marco(cont, datos, campo, alto, fmt);
+  const f = marco(cont, datos, campo, alto, fmt, maxY);
   const n = datos.length;
   const x = (i) => f.m.l + (n === 1 ? f.iw / 2 : (i / (n - 1)) * f.iw);
   f.svg.setAttribute("aria-label", `${nombre}: ${n} periodos`);
+
+  // Bandas de fondo (p. ej. Gobiernos): de la mitad del periodo anterior a la del siguiente
+  const pos = new Map(datos.map((d, i) => [d.periodo, i]));
+  const medio = (i) => Math.min(Math.max(x(i), f.m.l), f.W - f.m.r);
+  bandas.forEach((b, k) => {
+    const i0 = pos.get(b.desde) ?? (b.desde < datos[0].periodo ? 0 : null);
+    const i1 = pos.get(b.hasta) ?? (b.hasta > datos.at(-1).periodo ? n - 1 : null);
+    if (i0 == null || i1 == null || i1 < i0) return;
+    const x0 = i0 === 0 ? f.m.l : medio(i0 - 0.5), x1 = i1 === n - 1 ? f.W - f.m.r : medio(i1 + 0.5);
+    const r = el("rect", { x: x0, y: f.m.t, width: Math.max(0, x1 - x0), height: f.ih, class: `banda ${k % 2 ? "par" : "impar"}` }, f.svg);
+    el("title", {}, r).textContent = b.titulo || b.nombre;
+    if (x1 - x0 > 70) {
+      const t = el("text", { x: x0 + 6, y: f.m.t + 12, class: "banda-texto" }, f.svg);
+      t.textContent = b.nombre;
+    }
+  });
 
   if (ref != null && ref <= f.tope) {
     el("line", { x1: f.m.l, x2: f.W - f.m.r, y1: f.y(ref), y2: f.y(ref), class: "ref" }, f.svg);
@@ -272,6 +288,12 @@ const TABLAS = {
   indice: () => tabla($("#t-indice"),
     ["Periodo", "Índice", "Casos", "Noticias", "Gravedad media", "Condenas (≥8)", "Titulares (GKG)"],
     [...estado.serie].reverse().map((d) => [etiquetaPeriodo(d.periodo, true), num(d.indice, 1), num(d.historias), num(d.noticias), num(d.gravedad, 1), num(d.graves), num(d.titulares)])),
+  partidos: () => {
+    const { anios, lista } = seriePartidos();
+    tabla($("#t-partidos"), ["Año", "Casos", ...lista.map((p) => NOMBRE_PARTIDO[p] || p)],
+      [...anios].reverse().map((a) => [a.periodo, num(a.clasificados),
+        ...lista.map((p) => `${num(a.partidos[p] || 0)} (${num(100 * (a.partidos[p] || 0) / a.clasificados, 1)} %)`)]));
+  },
   contraste: () => tabla($("#t-contraste"),
     ["Año", "Índice noticias", "Procesados (CGPJ)", "Condenas (CGPJ)", "Absoluciones (CGPJ)", "IPC (TI)", "Control corrupción (BM)"],
     [...estado.contraste].reverse().map((d) => [d.periodo, num(d.indice, 1), num(d.procesados), num(d.condenas), num(d.absoluciones), num(d.ipc), num(d.wgi, 1)])),
@@ -283,10 +305,14 @@ function pintarGraficos() {
   const irA = (d) => { estado.periodo = d.periodo; cargarNoticias(); $("#titulo-noticias").scrollIntoView({ behavior: "smooth" }); };
   grafLinea($("#g-indice"), s, {
     campo: "indice", ref: 100, nombre: "Índice", alPulsar: irA,
+    bandas: estado.granularidad === "mes" ? estado.gobiernos.map((g) => ({
+      desde: g.primer_mes, hasta: g.ultimo_mes, nombre: g.nombre, titulo: `${g.nombre} (${g.partidos})`,
+    })) : [],
     filasTip: (d) => [[num(d.indice, 1), "índice", true], [num(d.historias), "casos"], [num(d.graves), "condenas (≥8)"],
       ...(d.titulares ? [[num(d.titulares), "titulares de prensa"]] : [])],
   });
   ejeXLinea($("#g-indice"), s);
+  pintarGobiernos();
   grafBarras($("#g-casos"), s, {
     campo: "historias", nombre: "Casos", alPulsar: irA,
     filasTip: (d) => [[num(d.historias), "casos", true], [num(d.noticias), "noticias"]],
@@ -308,6 +334,7 @@ function pintarGraficos() {
   }
   if (!$("#t-indice").hidden) pintarTabla("indice");
   pintarContraste();
+  pintarPartidos();
 }
 
 function pintarContraste() {
@@ -394,15 +421,81 @@ async function cargarNoticias() {
   }
 }
 
+// Índice medio de cada Gobierno, bajo la gráfica principal
+function pintarGobiernos() {
+  const cont = $("#gobiernos");
+  const filas = estado.gobiernos.filter((g) => g.indice != null);
+  cont.hidden = !filas.length;
+  cont.replaceChildren();
+  if (!filas.length) return;
+  const h = document.createElement("h3"); h.textContent = "Índice medio por Gobierno"; cont.appendChild(h);
+  const lista = document.createElement("ul");
+  for (const g of filas) {
+    const li = document.createElement("li");
+    const v = document.createElement("strong"); v.className = "gob-indice"; v.textContent = num(g.indice);
+    const nombre = document.createElement("span"); nombre.className = "gob-nombre"; nombre.textContent = g.nombre;
+    const det = document.createElement("span"); det.className = "gob-det";
+    const tramo = `${etiquetaPeriodo(g.primer_mes, true)} – ${etiquetaPeriodo(g.ultimo_mes, true)}`;
+    det.textContent = `${g.partidos} · ${tramo}` +
+      (g.parcial ? " · en curso" : g.meses < 12 ? ` · solo ${g.meses} meses con datos` : "");
+    li.append(v, nombre, det);
+    lista.appendChild(li);
+  }
+  cont.appendChild(lista);
+}
+
+// ---------- Partidos implicados: un gráfico pequeño por partido, todos con la misma escala ----------
+const NOMBRE_PARTIDO = { Otro: "Otros partidos" };
+function seriePartidos() {
+  // Años cerrados; el % se calcula sobre los casos ya clasificados (todos, al terminar el relleno)
+  const anios = estado.partidos.filter((a) => !a.parcial && a.clasificados > 0);
+  const totales = {};
+  for (const a of anios) for (const [p, n] of Object.entries(a.partidos)) totales[p] = (totales[p] || 0) + n;
+  const lista = Object.keys(totales).filter((p) => totales[p] >= 20).sort((a, b) => totales[b] - totales[a]);
+  return { anios, lista };
+}
+
+function pintarPartidos() {
+  const { anios, lista } = seriePartidos();
+  const panel = $("#panel-partidos");
+  panel.hidden = !lista.length;
+  if (!lista.length) return;
+  const casos = anios.reduce((s, a) => s + a.casos, 0), hechos = anios.reduce((s, a) => s + a.clasificados, 0);
+  const aviso = $("#aviso-partidos");
+  aviso.hidden = hechos >= casos;
+  aviso.textContent = `Clasificación en curso: ${num(100 * hechos / casos)} % de los casos revisados. Las cifras pueden cambiar.`;
+  const datos = (p) => anios.map((a) => ({ periodo: a.periodo, pct: 100 * (a.partidos[p] || 0) / a.clasificados, n: a.partidos[p] || 0, total: a.clasificados }));
+  const maxY = Math.max(...lista.flatMap((p) => datos(p).map((d) => d.pct)));
+  const cont = $("#g-partidos");
+  cont.replaceChildren();
+  for (const p of lista) {
+    const caja = document.createElement("div");
+    const h = document.createElement("h3"); h.textContent = NOMBRE_PARTIDO[p] || p;
+    const g = document.createElement("div"); g.className = "grafico";
+    caja.append(h, g); cont.appendChild(caja);
+    const d = datos(p);
+    grafLinea(g, d, {
+      campo: "pct", alto: 150, maxY, nombre: `Casos con ${p} implicado`, fmt: (v) => `${num(v)} %`,
+      filasTip: (x) => [[`${num(x.pct, 1)} %`, "de los casos", true], [num(x.n), `casos de ${num(x.total)}`]],
+    });
+    ejeXLinea(g, d);
+  }
+  if (!$("#t-partidos").hidden) pintarTabla("partidos");
+}
+
 async function cargar() {
   const vacioSerie = { historias: 0, noticias: 0, carga: 0, gravedad: null, graves: 0, indice: 0 };
-  const [res, serie, cob, est, contr] = await Promise.all([
+  const [res, serie, cob, est, contr, gob, part] = await Promise.all([
     api("resumen"),
     api("serie", { granularidad: estado.granularidad, fuente: estado.fuente }),
     api("cobertura", { granularidad: estado.granularidad }),
     api("estado"),
     api("contraste", { fuente: estado.fuente }),
+    api("gobiernos", { fuente: estado.fuente }),
+    api("partidos", { fuente: estado.fuente }),
   ]);
+  estado.gobiernos = gob;
+  estado.partidos = part;
   estado.contraste = recortarContraste(contr);
   pintarEstado(est);
   // El periodo en curso no se dibuja: un mes a medias parecería una caída

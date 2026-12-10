@@ -86,6 +86,18 @@ def contraste(fuente: str | None = None):
         return indice.contraste(con, fuente)
 
 
+@app.get("/api/gobiernos")
+def gobiernos(fuente: str | None = None):
+    with conexion() as con:
+        return indice.por_gobierno(con, fuente)
+
+
+@app.get("/api/partidos")
+def partidos(granularidad: str = Query("anio", pattern="^(mes|anio)$"), fuente: str | None = None):
+    with conexion() as con:
+        return indice.por_partido(con, granularidad, fuente)
+
+
 @app.get("/api/noticias")
 def noticias(periodo: str | None = None, min_gravedad: float = 1, q: str | None = Query(None, max_length=100),
              limite: int = Query(50, ge=1, le=500)):

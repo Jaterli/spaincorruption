@@ -188,6 +188,13 @@ Las claves (Gemini, Groq, Guardian) van en `.env` o en las variables de entorno 
 | Contraste | Panel con una gráfica por serie anual (noticias, CGPJ, IPC, Banco Mundial) sobre los mismos años. No se mezclan en un solo eje porque sus escalas no son comparables. |
 | Cobertura | % de los titulares de medios españoles del GKG de GDELT que pasan el filtro de corrupción, y su tono medio (el de GDELT). Está dividida entre el total, así que no depende de cuántos medios se lean cada día. No se usan los temas que asigna GDELT (`CORRUPTION`, `WB_832_ANTI_CORRUPTION`…): en una prueba, solo 2 de 50 artículos así etiquetados trataban de corrupción. |
 
+### Gobiernos y partidos
+
+- **Gobiernos** (`corrupcion/gobiernos.py`): fechas de toma de posesión y cese de cada presidente (BOE). La gráfica mensual los marca con bandas y bajo ella se da el índice medio de cada uno (carga de sus meses entre sus titulares). **Al investir un nuevo presidente hay que cerrar el último tramo y añadir el nuevo Gobierno.**
+- **Partidos** (`corrupcion/partidos.py`): Gemini lee el titular de cada caso y dice qué partido aparece como *implicado* (no el que denuncia). Solo se le envían los casos con un cargo, un partido o un caso conocido en el titular (unos 17.000 de 41.000); el resto queda sin partido. Van 50 titulares por petición. Con `GEMINI_API_KEY`, el servidor clasifica cada 15 minutos (`PARTIDOS_PETICIONES` peticiones), así que el histórico se completa solo, poco a poco; `python cli.py partidos` lo hace de una vez.
+- **Precisión**: en una muestra de 296 casos, `gemini-3.5-flash` coincidió en el 91,6 % con una clasificación independiente hecha por Claude; `gemini-3.5-flash-lite`, en el 86,1 %, confundiendo a menudo a quien acusa con el implicado. Por eso se usa `flash`, aunque a ratos está saturado (503): se reintenta con espera creciente.
+- El panel muestra el % de casos de cada año con cada partido implicado. Mide presencia en las noticias, no culpabilidad.
+
 Los puntuadores con IA (Gemini y Groq) usan la misma escala. Solo reciben las noticias que pasan el filtro local, para ahorrar peticiones. Si una llamada falla, se usa la puntuación local.
 
 ## Estructura

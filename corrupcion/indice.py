@@ -117,3 +117,69 @@ def contraste(con, fuente_noticias=None):
             "wgi": e.get("bancomundial_wgi"),
         })
     return filas
+
+
+def por_gobierno(con, fuente=None):
+    """Índice medio de cada Gobierno: la carga de todos sus meses entre sus titulares (o, sin
+    GKG, la carga media mensual), en la misma escala que la serie mensual (100 = media)."""
+    from .gobiernos import GOBIERNOS, gobierno_del_mes
+
+    datos = serie(con, "mes", fuente)
+    medida = [d for d in datos if d["densidad"] is not None]
+    completos = [d["densidad"] for d in medida if not d["parcial"]] or [d["densidad"] for d in medida]
+    if not completos:
+        return []
+    base = mean(completos) or 1
+    acum = {}
+    for d in medida:
+        g = gobierno_del_mes(d["periodo"])
+        if not g:
+            continue
+        a = acum.setdefault(g["nombre"], {"carga": 0.0, "titulares": 0, "meses": [], "casos": 0, "parcial": False})
+        a["carga"] += d["carga"]
+        a["titulares"] += d.get("titulares") or 0
+        a["casos"] += d["historias"]
+        a["meses"].append(d["periodo"])
+        a["parcial"] |= d["parcial"]
+    filas = []
+    for g in GOBIERNOS:
+        a = acum.get(g["nombre"])
+        if not a:
+            continue
+        if datos[0]["base"] == "titulares":
+            densidad = 1e4 * a["carga"] / a["titulares"] if a["titulares"] else None
+        else:
+            densidad = a["carga"] / len(a["meses"])
+        filas.append({
+            **g, "primer_mes": a["meses"][0], "ultimo_mes": a["meses"][-1], "meses": len(a["meses"]),
+            "casos": a["casos"], "parcial": a["parcial"],
+            "indice": round(100 * densidad / base, 1) if densidad is not None else None,
+        })
+    return filas
+
+
+def por_partido(con, granularidad="anio", fuente=None):
+    """Por periodo: casos de corrupción y, de ellos, en cuántos aparece implicado cada partido
+    (según el clasificador de IA, tabla casos_partido). Mismas noticias que el índice: con
+    «todas», solo el GKG si lo hay."""
+    per = PERIODO_SQL[granularidad]
+    if fuente in (None, "", "gkg") and _titulares(con, granularidad):
+        fuente = "gkg"
+    filtro, args = ("AND fuente = %s", [fuente]) if fuente else ("", [])
+    casos = f"""SELECT {per} AS periodo, historia FROM noticias
+                WHERE relevante AND gravedad IS NOT NULL {filtro} GROUP BY 1, 2"""
+    totales = con.execute(f"""
+        SELECT h.periodo, COUNT(*)::int AS casos, COUNT(c.historia)::int AS clasificados
+        FROM ({casos}) h LEFT JOIN casos_partido c USING (historia)
+        GROUP BY 1 ORDER BY 1""", args).fetchall()
+    partidos = con.execute(f"""
+        SELECT h.periodo, p.partido, COUNT(*)::int AS casos
+        FROM ({casos}) h JOIN casos_partido c USING (historia), unnest(c.partidos) AS p(partido)
+        GROUP BY 1, 2""", args).fetchall()
+    hoy = date.today()
+    en_curso = hoy.strftime("%Y-%m") if granularidad == "mes" else str(hoy.year)
+    filas = {t["periodo"]: {"periodo": t["periodo"], "casos": t["casos"], "clasificados": t["clasificados"],
+                            "parcial": t["periodo"] >= en_curso, "partidos": {}} for t in totales}
+    for p in partidos:
+        filas[p["periodo"]]["partidos"][p["partido"]] = p["casos"]
+    return list(filas.values())
