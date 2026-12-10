@@ -114,6 +114,20 @@ def actualizar_series_anuales(con, log=print):
     return errores
 
 
+def _gdelt_en_pausa(con) -> bool:
+    hasta = leer_meta(con, "gdelt_pausa_hasta")
+    return bool(hasta) and datetime.now(timezone.utc) < datetime.fromisoformat(hasta)
+
+
+def _pausar_gdelt(con, resumen, log):
+    """Tras un bloqueo (429), no volver a llamar a GDELT en unas horas: insistir lo alarga."""
+    horas = float(config.get("GDELT_PAUSA_HORAS", 3))
+    hasta = (datetime.now(timezone.utc) + timedelta(hours=horas)).replace(microsecond=0)
+    guardar_meta(con, "gdelt_pausa_hasta", hasta.isoformat())
+    resumen["errores"].append(f"GDELT bloqueado (429): en pausa hasta {hasta:%Y-%m-%d %H:%M} UTC")
+    log(f"GDELT bloqueado: no se le vuelve a llamar hasta {hasta:%Y-%m-%d %H:%M} UTC")
+
+
 def _actualizar(con, log):
     inicio = time.time()
     resumen = {"nuevas": 0, "puntuadas": 0, "errores": []}
@@ -125,13 +139,20 @@ def _actualizar(con, log):
 
     # 1. Noticias recientes
     log(f"Noticias recientes ({recientes_desde} → {hoy})")
+    gdelt_activo = not _gdelt_en_pausa(con)
+    if not gdelt_activo:
+        log(f"GDELT en pausa hasta {leer_meta(con, 'gdelt_pausa_hasta')} (bloqueo anterior): se omite")
     gdelt_funciona = False  # True si GDELT ha devuelto algún artículo en esta ejecución
-    try:
-        for lote in gdelt.descargar(recientes_desde, hoy, log=log):
-            gdelt_funciona = gdelt_funciona or bool(lote)
-            resumen["nuevas"] += insertar_noticias(con, lote)
-    except Exception as e:
-        resumen["errores"].append(f"GDELT recientes: {e}")
+    if gdelt_activo:
+        try:
+            for lote in gdelt.descargar(recientes_desde, hoy, log=log):
+                gdelt_funciona = gdelt_funciona or bool(lote)
+                resumen["nuevas"] += insertar_noticias(con, lote)
+        except gdelt.GdeltBloqueado:
+            _pausar_gdelt(con, resumen, log)
+            gdelt_activo = False
+        except Exception as e:
+            resumen["errores"].append(f"GDELT recientes: {e}")
     if config.get("GUARDIAN_API_KEY"):
         try:
             resumen["nuevas"] += _descargar(con, guardian, recientes_desde, hoy, log)
@@ -145,7 +166,7 @@ def _actualizar(con, log):
     # 2. Relleno progresivo del histórico (hacia atrás)
     relleno = date.fromisoformat(leer_meta(con, "relleno_hasta", recientes_desde.isoformat()))
     dias = int(config.get("RELLENO_DIAS_POR_EJECUCION", 365))
-    if relleno > gdelt.INICIO_ARCHIVO:
+    if gdelt_activo and relleno > gdelt.INICIO_ARCHIVO:
         desde = max(gdelt.INICIO_ARCHIVO, relleno - timedelta(days=dias))
         hasta = relleno - timedelta(days=1)
         log(f"Histórico ({desde} → {hasta})")
@@ -176,15 +197,21 @@ def _actualizar(con, log):
                         break
                 guardar_meta(con, "relleno_hasta", a.isoformat())
                 cursor = a - timedelta(days=1)
+        except gdelt.GdeltBloqueado:
+            _pausar_gdelt(con, resumen, log)
+            gdelt_activo = False
         except Exception as e:
             resumen["errores"].append(f"GDELT histórico: {e}")
 
     # 3. Serie de cobertura y tono (todo el periodo; son pocas peticiones)
-    try:
-        filas = gdelt.serie_temporal(gdelt.INICIO_ARCHIVO, hoy, log=log)
-        guardar_serie(con, filas)
-    except Exception as e:
-        resumen["errores"].append(f"GDELT serie: {e}")
+    if gdelt_activo:
+        try:
+            filas = gdelt.serie_temporal(gdelt.INICIO_ARCHIVO, hoy, log=log)
+            guardar_serie(con, filas)
+        except gdelt.GdeltBloqueado:
+            _pausar_gdelt(con, resumen, log)
+        except Exception as e:
+            resumen["errores"].append(f"GDELT serie: {e}")
 
     # 4. Puntuación
     resumen["puntuadas"] = puntuacion.puntuar_pendientes(con, log=log)

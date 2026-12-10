@@ -68,8 +68,20 @@ def cmd_anuales(a):
 
 
 def cmd_probar_gdelt(a):
-    ok, mensaje = gdelt.probar()
-    print(("OK  " if ok else "ERROR  ") + mensaje)
+    # Con el cerrojo de la actualización tomado, la app no hace peticiones a GDELT a la vez
+    # (dos peticiones en menos de 5 s dan 429 y falsearían el diagnóstico)
+    with conexion() as con:
+        libre = con.execute("SELECT pg_try_advisory_lock(%s) AS ok",
+                            (actualizacion.LLAVE_CERROJO,)).fetchone()["ok"]
+        if not libre:
+            print("Hay una actualización en curso que está llamando a GDELT; el diagnóstico daría 429 "
+                  "por coincidir con ella. Espera a que termine (docker compose logs -f web) y repite.")
+            sys.exit(2)
+        try:
+            print("Diagnóstico de GDELT (semana del 1 al 7 de octubre de 2024; una petición cada 7 s):")
+            ok = gdelt.probar()
+        finally:
+            con.execute("SELECT pg_advisory_unlock(%s)", (actualizacion.LLAVE_CERROJO,))
     sys.exit(0 if ok else 1)
 
 

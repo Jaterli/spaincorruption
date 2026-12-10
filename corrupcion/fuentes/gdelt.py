@@ -15,17 +15,26 @@ PAUSA = 5.5
 MAX_REGISTROS = 250
 INICIO_ARCHIVO = date(2017, 1, 1)
 
-CONSULTA = (
-    "(corrupción OR malversación OR cohecho OR soborno OR prevaricación OR "
-    '"tráfico de influencias" OR "financiación ilegal" OR anticorrupción) '
-    "sourcecountry:spain sourcelang:spanish"
-)
+# Términos en español y en inglés: GDELT traduce al inglés los artículos en otros idiomas
+# y, al menos en parte, la búsqueda se hace sobre esa traducción. Los títulos que devuelve
+# siguen en el idioma original, así que el filtro y la puntuación trabajan en español.
+TERMINOS_ES = ("corrupción OR malversación OR cohecho OR soborno OR prevaricación OR "
+               '"tráfico de influencias" OR "financiación ilegal" OR anticorrupción')
+TERMINOS_EN = ('corruption OR bribery OR embezzlement OR "influence peddling" OR '
+               '"illegal financing" OR kickbacks OR "anti-corruption"')
+FILTRO_ESPANA = "sourcecountry:spain sourcelang:spanish"
+CONSULTA = f"({TERMINOS_ES} OR {TERMINOS_EN}) {FILTRO_ESPANA}"
 
 _ultima = 0.0
 
 
-def _get(params, intentos=6):
+class GdeltBloqueado(RuntimeError):
+    """GDELT responde 429. Insistir alarga el bloqueo: quien llama debe dejar GDELT en pausa."""
+
+
+def _get(params, intentos=4):
     global _ultima
+    bloqueos = 0
     for i in range(intentos):
         espera = PAUSA - (time.time() - _ultima)
         if espera > 0:
@@ -45,10 +54,15 @@ def _get(params, intentos=6):
                     # Se reintenta: dar por buena una respuesta vacía haría que el relleno
                     # del histórico se saltara esa semana para siempre.
                     err = r.text.strip()[:200] or "respuesta vacía"
+            elif r.status_code == 429:
+                # Un 429 suelto puede ser por pedir dos veces en 5 s; dos seguidos, bloqueo
+                bloqueos += 1
+                if bloqueos >= 2:
+                    raise GdeltBloqueado("GDELT responde 429 (límite de uso o bloqueo de la IP)")
+                err = "HTTP 429"
             else:
                 err = f"HTTP {r.status_code}: {r.text[:200]}"
-        # 429: GDELT bloquea temporalmente la IP; esperar cada vez más (30 s, 60 s, 90 s...)
-        time.sleep(30 * (i + 1))
+        time.sleep(20 * (i + 1))
     raise RuntimeError(f"GDELT no respondió correctamente: {err}")
 
 
@@ -135,26 +149,52 @@ def serie_temporal(desde: date, hasta: date, consulta: str = CONSULTA, log=print
     return filas
 
 
-def probar():
-    """Una sola petición, sin reintentos, para saber si GDELT responde desde esta IP.
-    Devuelve (ok, mensaje)."""
+def _contar(consulta):
+    """Una petición sin reintentos. Devuelve (estado, n_artículos, ejemplo)."""
+    global _ultima
+    espera = 7 - (time.time() - _ultima)
+    if espera > 0:
+        time.sleep(espera)
+    _ultima = time.time()
     try:
         r = requests.get(URL, timeout=60, headers={"User-Agent": "indice-corrupcion-es/1.0"}, params={
-            "query": CONSULTA, "mode": "artlist", "format": "json", "maxrecords": 10,
+            "query": consulta, "mode": "artlist", "format": "json", "maxrecords": 50,
             "startdatetime": "20241001000000", "enddatetime": "20241007235959",
         })
     except requests.RequestException as e:
-        return False, f"sin conexión con GDELT: {e}"
-    if r.status_code == 429:
-        return False, ("GDELT bloquea esta IP (429). Si es la primera petición en un rato, "
-                       "el bloqueo es por IP: no se arregla esperando unos segundos.")
+        return f"sin conexión: {e}", 0, ""
     if r.status_code != 200:
-        return False, f"HTTP {r.status_code}: {r.text[:200]}"
+        return f"HTTP {r.status_code}", 0, ""
     try:
         arts = r.json().get("articles", [])
     except ValueError:
-        return False, f"respuesta no JSON: {r.text[:200]!r}"
-    if not arts:
-        return False, "GDELT responde, pero sin artículos para una semana de prueba (1-7 oct 2024): revisa la consulta"
-    ejemplos = "; ".join(a.get("title", "")[:70] for a in arts[:3])
-    return True, f"GDELT responde: {len(arts)} artículos en la semana de prueba. Ej.: {ejemplos}"
+        return f"HTTP 200 sin JSON: {r.text[:80]!r}", 0, ""
+    return "HTTP 200", len(arts), (arts[0].get("title", "")[:70] if arts else "")
+
+
+def probar(log=print):
+    """Diagnóstico: tres consultas sobre la semana del 1 al 7 de octubre de 2024.
+    Devuelve True si la consulta que usa la app encuentra artículos."""
+    variantes = [
+        ("consulta de la app (español + inglés)", CONSULTA),
+        ("solo términos en español", f"({TERMINOS_ES}) {FILTRO_ESPANA}"),
+        ("solo términos en inglés", f"({TERMINOS_EN}) {FILTRO_ESPANA}"),
+        ("control: corruption, sin filtros", "corruption"),
+    ]
+    resultados = []
+    for nombre, consulta in variantes:
+        estado, n, ejemplo = _contar(consulta)
+        resultados.append((estado, n))
+        log(f"  {nombre:<40} {estado:<12} {n:>3} artículos  {ejemplo}")
+    estados = {e for e, _ in resultados}
+    if estados == {"HTTP 429"}:
+        log("=> GDELT bloquea esta IP o hay otras peticiones a la vez (429 en todas).")
+    elif resultados[0][1] > 0:
+        log("=> GDELT funciona y la consulta de la app encuentra artículos.")
+    elif resultados[3][1] > 0:
+        log("=> GDELT funciona, pero la consulta de la app no encuentra nada: revisar la consulta.")
+    elif "HTTP 200" in estados:
+        log("=> GDELT responde 200 pero vacío incluso al control: bloqueo encubierto o caída de GDELT.")
+    else:
+        log("=> Resultado mixto: revisa los estados de arriba.")
+    return resultados[0][1] > 0
