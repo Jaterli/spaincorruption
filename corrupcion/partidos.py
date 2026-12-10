@@ -207,6 +207,19 @@ def _con_reintentos(lote, log, intentos=4):
             time.sleep(espera)
 
 
+def _por_mitades(lote, log):
+    """Si el modelo se salta un titular o agota los tokens razonando, el lote se parte en dos:
+    con menos titulares ambas cosas son mucho menos probables."""
+    try:
+        return _con_reintentos(lote, log)
+    except ValueError as e:
+        if len(lote) < 10:
+            raise
+        log(f"  partidos: {e}; se reintenta en dos mitades")
+        mitad = len(lote) // 2
+        return _por_mitades(lote[:mitad], log) + _por_mitades(lote[mitad:], log)
+
+
 def clasificar_pendientes(con, max_peticiones=None, log=print, paralelo=None):
     """Clasifica los casos pendientes, `paralelo` lotes a la vez (PARTIDOS_PARALELO). Se para
     (sin perder lo hecho) al agotar la cuota. Lo que falle queda pendiente para la próxima vez."""
@@ -229,7 +242,7 @@ def clasificar_pendientes(con, max_peticiones=None, log=print, paralelo=None):
     def trabajo(lote):
         if parar.is_set():
             return lote, None
-        resultado = _con_reintentos(lote, log)
+        resultado = _por_mitades(lote, log)
         time.sleep(pausa)
         return lote, resultado
 

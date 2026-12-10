@@ -5,3 +5,4 @@ __pycache__/
 
 # Exportaciones de BigQuery y otros datos descargados
 *.csv
+*.sql.gz
