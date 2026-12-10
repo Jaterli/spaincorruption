@@ -30,9 +30,16 @@ app = FastAPI(title="Índice de corrupción en España", lifespan=ciclo_de_vida,
 @app.middleware("http")
 async def cache(request: Request, call_next):
     resp = await call_next(request)
-    if request.url.path.startswith("/api/"):
+    ruta = request.url.path
+    if ruta.startswith("/api/"):
         # Los datos cambian como mucho unas pocas veces al día
         resp.headers["Cache-Control"] = "public, max-age=300"
+    elif ruta.startswith("/assets/"):
+        # Ficheros de la web compilada: su nombre lleva una huella del contenido, nunca cambian
+        resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif resp.headers.get("content-type", "").startswith("text/html"):
+        # Las páginas, siempre al día: tras un despliegue apuntan a los ficheros nuevos
+        resp.headers["Cache-Control"] = "no-cache"
     return resp
 
 

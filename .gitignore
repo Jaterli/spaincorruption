@@ -6,3 +6,8 @@ __pycache__/
 # Exportaciones de BigQuery y otros datos descargados
 *.csv
 *.sql.gz
+
+# Web compilada (npm run build en frontend/) y dependencias de Node
+web/
+frontend/node_modules/
+frontend/tsconfig.tsbuildinfo

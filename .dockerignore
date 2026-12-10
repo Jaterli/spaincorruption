@@ -3,3 +3,9 @@
 __pycache__
 *.pyc
 .git
+# La web se compila dentro de la imagen
+web
+frontend/node_modules
+data
+*.csv
+*.sql.gz

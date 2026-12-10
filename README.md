@@ -46,6 +46,22 @@ copy .env.example .env
 
 La conexión se configura con `DATABASE_URL`, que por defecto es `postgresql://corrupcion:corrupcion@localhost:5434/corrupcion`. El puerto es 5434 para no chocar con otro Postgres en el 5432; se cambia con `POSTGRES_PUERTO_LOCAL`. Las tablas se crean solas la primera vez.
 
+### La web (React + TypeScript + Tailwind)
+
+El código está en `frontend/` (Vite, React 18, Tailwind v4). `npm run build` la compila en `web/`, que es lo que sirve FastAPI; `web/` no se versiona y en Docker se compila dentro de la imagen.
+
+```powershell
+cd frontend
+npm install
+npm run dev      # http://localhost:5173, con recarga al guardar; pide la API a python cli.py servir (puerto 8000)
+npm run build    # compila en ../web: después, python cli.py servir la sirve en http://localhost:8000
+```
+
+- Los colores (tema claro y oscuro, partidos) son variables CSS de `src/styles.css`; Tailwind las usa como `bg-superficie-1`, `stroke-rejilla`, `fill-pp`...
+- Gráficos en `src/components/graficos/` (línea, barras, enfoque de medios), sin librerías: SVG con React.
+- Paneles de la portada en `src/paneles/`; páginas legales en `src/legal/textos.tsx`.
+- Los ficheros compilados llevan una huella en el nombre y se guardan en caché un año; los HTML, nunca (`corrupcion/api.py`).
+
 ## Uso
 
 ```powershell
@@ -215,8 +231,11 @@ corrupcion/
   actualizacion.py        actualización diaria + relleno progresivo del histórico
   api.py                  API FastAPI + servidor del dashboard
   db.py                   PostgreSQL (psycopg 3 + pool; crea el esquema al arrancar)
-web/                      dashboard (HTML + SVG, sin dependencias)
-  aviso-legal/, privacidad/, cookies/   páginas legales (HTML estático; mismo pie que la portada)
+frontend/                 la web: React + TypeScript + Tailwind (Vite)
+  src/paneles/            un componente por panel de la portada
+  src/components/         gráficos SVG, tooltip, panel, tabla, pie
+  src/legal/              aviso legal, privacidad y cookies
+web/                      la web compilada (npm run build; no se versiona)
 ```
 
 ## Limitaciones conocidas

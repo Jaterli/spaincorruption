@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+/*
+ * Colores: variables CSS que cambian con el tema del sistema (claro u oscuro). El tema de
+ * Tailwind las referencia («inline»), así que las clases (bg-superficie-1, stroke-rejilla,
+ * fill-pp...) funcionan en los dos temas, y redefinir --series-1 en un contenedor tiñe sus
+ * gráficos (los de cada partido).
+ */
+:root {
+  color-scheme: light;
+  --surface-0: #f6f6f4;
+  --surface-1: #ffffff;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --grid: #e6e6e3;
+  --axis: #b9b9b5;
+  /* Gris grafito: el color de lo que no es de ningún partido */
+  --series-1: #3b4048;
+  --series-1-soft: rgba(59, 64, 72, 0.09);
+  /* Colores de partido (los habituales de cada uno), solo para lo que trata de partidos */
+  --pp: #1d6fc4; --psoe: #d42a20; --vox: #4c9a28; --podemos: #6b3fa0; --sumar: #d0246c;
+  --junts: #0f9c8c; --erc: #cf8e00; --pnv: #1d7a3a; --bildu: #7ea21a; --cs: #eb7300;
+  --cc: #c9a000; --bng: #3f95c6; --iu: #a3171f; --compromis: #e0601b; --upn: #2b4a8f; --otro: #8a8a8a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface-0: #111111;
+    --surface-1: #191919;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --grid: #2c2c2c;
+    --axis: #4a4a4a;
+    --series-1: #c3c7cd;
+    --series-1-soft: rgba(195, 199, 205, 0.12);
+    --pp: #4b9ae8; --psoe: #ff5b4f; --vox: #6cc443; --podemos: #a679dd; --sumar: #ff5c9b;
+    --junts: #2ccfbc; --erc: #f5b928; --pnv: #3fae63; --bildu: #b4d43a; --cs: #ff9a3c;
+    --cc: #f3cf2f; --bng: #7cc3ec; --iu: #e0505a; --compromis: #ff8a4c; --upn: #7d9be0; --otro: #9c9c9c;
+  }
+}
+
+@theme inline {
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-superficie-0: var(--surface-0);
+  --color-superficie-1: var(--surface-1);
+  --color-texto: var(--text-primary);
+  --color-texto-2: var(--text-secondary);
+  --color-rejilla: var(--grid);
+  --color-eje: var(--axis);
+  --color-serie: var(--series-1);
+  --color-serie-suave: var(--series-1-soft);
+  --color-pp: var(--pp);
+  --color-psoe: var(--psoe);
+}
+
+@layer base {
+  html { background: var(--surface-0); }
+  body { @apply bg-superficie-0 font-sans text-[15px]/normal text-texto; }
+  a { @apply text-texto underline decoration-eje underline-offset-2 hover:decoration-current; }
+  select, input {
+    @apply min-w-40 rounded-md border border-eje bg-superficie-1 px-2.5 py-1.5 text-texto;
+    font: inherit;
+  }
+  table { @apply w-full border-collapse text-[13px]; }
+  th { @apply border-b border-eje px-2 py-1.5 text-left font-semibold text-texto-2; }
+  td { @apply border-b border-rejilla px-2 py-[7px] align-top; }
+}
+
+/*
+ * Gráficos SVG: los textos de todos comparten estilo. Lo demás va con clases de Tailwind
+ * en cada componente (stroke-rejilla, fill-serie...).
+ */
+@layer components {
+  .grafico { @apply relative w-full; }
+  .grafico svg { @apply block h-auto w-full overflow-visible; }
+  .grafico text { @apply pointer-events-none fill-texto-2 text-[11px] tabular-nums; }
+  .grafico text.etiqueta { @apply fill-texto font-semibold; }
+  .grafico .zona { @apply cursor-pointer fill-transparent outline-none focus-visible:stroke-serie focus-visible:stroke-2; }
+}

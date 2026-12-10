@@ -1,3 +1,13 @@
+# 1) La web (React + Vite + Tailwind) se compila con Node; en la imagen final solo queda el resultado
+FROM node:20-alpine AS web
+WORKDIR /build/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend ./
+# vite.config.ts escribe en ../web
+RUN npm run build
+
+# 2) La app: FastAPI sirve la API y los ficheros compilados de la web
 FROM python:3.11-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -10,7 +20,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY corrupcion ./corrupcion
-COPY web ./web
+COPY --from=web /build/web ./web
 COPY cli.py .
 
 # Usuario sin privilegios. Los datos viven en PostgreSQL (DATABASE_URL)
