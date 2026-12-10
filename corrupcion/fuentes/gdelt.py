@@ -4,7 +4,7 @@ Documentación: https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/
 GDELT pide como máximo una petición cada 5 segundos.
 """
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import requests
 
@@ -56,6 +56,13 @@ def _fmt(d: datetime) -> str:
     return d.strftime("%Y%m%d%H%M%S")
 
 
+def _fin_del_dia(d: date) -> datetime:
+    """23:59:59 del día, pero nunca en el futuro: GDELT trabaja en UTC y una fecha de fin
+    posterior al momento actual puede devolver la consulta vacía."""
+    ahora = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+    return min(datetime.combine(d, datetime.max.time()).replace(microsecond=0), ahora)
+
+
 def _articulos(desde: datetime, hasta: datetime, consulta: str):
     datos = _get({
         "query": consulta, "mode": "artlist", "format": "json", "sort": "datedesc",
@@ -72,7 +79,7 @@ def descargar(desde: date, hasta: date, consulta: str = CONSULTA, log=print):
         desde = INICIO_ARCHIVO
     pendientes = []
     cursor = datetime.combine(desde, datetime.min.time())
-    fin = datetime.combine(hasta, datetime.max.time()).replace(microsecond=0)
+    fin = _fin_del_dia(hasta)
     while cursor <= fin:
         sig = min(cursor + timedelta(days=7), fin)
         pendientes.append((cursor, sig))
@@ -115,7 +122,7 @@ def serie_temporal(desde: date, hasta: date, consulta: str = CONSULTA, log=print
             datos = _get({
                 "query": consulta, "mode": modo, "format": "json",
                 "startdatetime": _fmt(datetime.combine(a, datetime.min.time())),
-                "enddatetime": _fmt(datetime.combine(b, datetime.max.time()).replace(microsecond=0)),
+                "enddatetime": _fmt(_fin_del_dia(b)),
             })
             n = 0
             for serie in datos.get("timeline", []) or []:
@@ -126,3 +133,28 @@ def serie_temporal(desde: date, hasta: date, consulta: str = CONSULTA, log=print
             log(f"  GDELT serie {metrica} {anio}: {n} puntos")
         anio += 1
     return filas
+
+
+def probar():
+    """Una sola petición, sin reintentos, para saber si GDELT responde desde esta IP.
+    Devuelve (ok, mensaje)."""
+    try:
+        r = requests.get(URL, timeout=60, headers={"User-Agent": "indice-corrupcion-es/1.0"}, params={
+            "query": CONSULTA, "mode": "artlist", "format": "json", "maxrecords": 10,
+            "startdatetime": "20241001000000", "enddatetime": "20241007235959",
+        })
+    except requests.RequestException as e:
+        return False, f"sin conexión con GDELT: {e}"
+    if r.status_code == 429:
+        return False, ("GDELT bloquea esta IP (429). Si es la primera petición en un rato, "
+                       "el bloqueo es por IP: no se arregla esperando unos segundos.")
+    if r.status_code != 200:
+        return False, f"HTTP {r.status_code}: {r.text[:200]}"
+    try:
+        arts = r.json().get("articles", [])
+    except ValueError:
+        return False, f"respuesta no JSON: {r.text[:200]!r}"
+    if not arts:
+        return False, "GDELT responde, pero sin artículos para una semana de prueba (1-7 oct 2024): revisa la consulta"
+    ejemplos = "; ".join(a.get("title", "")[:70] for a in arts[:3])
+    return True, f"GDELT responde: {len(arts)} artículos en la semana de prueba. Ej.: {ejemplos}"

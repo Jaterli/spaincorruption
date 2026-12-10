@@ -22,4 +22,5 @@ HEALTHCHECK --interval=60s --timeout=5s \
   CMD python -c "import os,urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ[\"PORT\"]}/api/estado', timeout=4)"
 
 # Varios workers o réplicas son seguros: un cerrojo en Postgres hace que solo uno descargue
-CMD ["sh", "-c", "uvicorn corrupcion.api:app --host 0.0.0.0 --port ${PORT} --workers ${WORKERS:-2} --proxy-headers --forwarded-allow-ips='*'"]
+# Sin access log: las visitas ya las registra el reverse proxy
+CMD ["sh", "-c", "uvicorn corrupcion.api:app --host 0.0.0.0 --port ${PORT} --workers ${WORKERS:-2} --proxy-headers --forwarded-allow-ips='*' --no-access-log"]

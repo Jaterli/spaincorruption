@@ -21,20 +21,22 @@ Las cifras de procesados del CGPJ coinciden con las notas de prensa oficiales: 2
 
 > Mide la corrupción **que aparece en los medios**, no la corrupción real. Influyen la agenda informativa, los ciclos electorales, lo que tardan los juicios y cuántos medios monitoriza cada fuente en cada año.
 
-## Todo con Docker (lo más sencillo)
+## En local con Docker (lo más sencillo)
 
 ```bash
-copy .env.example .env             # opcional: claves de Gemini, Groq o The Guardian
-docker compose up -d --build       # Postgres + web en http://localhost:8000
-docker compose logs -f web         # ver cómo avanzan las descargas
+copy .env.example .env                                   # opcional: claves de Gemini, Groq o The Guardian
+docker compose -f docker-compose.dev.yml up -d --build   # Postgres + web en http://localhost:8000
+docker compose -f docker-compose.dev.yml logs -f web     # ver cómo avanzan las descargas
 ```
+
+`docker-compose.yml` es el de producción (droplet, detrás del proxy compartido); `docker-compose.dev.yml`, el de tu máquina.
 
 La web empieza a descargar datos sola en cuanto arranca.
 
 ## Desarrollo en local (Python + Postgres en Docker)
 
 ```powershell
-docker compose up -d db            # solo Postgres, en localhost:5434
+docker compose -f docker-compose.dev.yml up -d db   # solo Postgres, en localhost:5434
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
@@ -69,6 +71,9 @@ python cli.py anuales
 # Todo lo anterior de una vez (lo mismo que hace el servidor cada día)
 python cli.py actualizar
 
+# ¿Responde GDELT desde esta IP? (una sola petición)
+python cli.py probar-gdelt
+
 # 4. Ver resultados
 python cli.py indice --granularidad anio
 python cli.py servir            # http://127.0.0.1:8000
@@ -76,7 +81,52 @@ python cli.py servir            # http://127.0.0.1:8000
 
 Las descargas se pueden repetir: las URLs ya guardadas se ignoran.
 
-## Publicarla en internet (actualización diaria automática)
+## Despliegue en DigitalOcean
+
+Mismo esquema que las demás apps del droplet:
+
+- **Proxy compartido:** `nginx_reverse_proxy` termina el HTTPS.
+- **Contenedores:** `spaincorruption_web` está en la red externa `web_network`, sin puertos publicados. `spaincorruption_db` solo está en una red interna de la app, así que el resto de contenedores no lo ven.
+- **Código:** vive en `/root/spaincorruption` y se actualiza con `git pull` y `scripts/deploy.sh`.
+
+### Primera vez
+
+1. **Repositorio:** sube el proyecto a GitHub (no tiene remoto todavía):
+   ```bash
+   git remote add origin https://github.com/<usuario>/spaincorruption.git
+   git push -u origin main
+   ```
+2. **DNS:** registro `A` de `spaincorruption.jaterli.com` apuntando a la IP del droplet (o un `CNAME` a `jaterli.com` si ya apunta allí).
+3. **En el droplet**, clona y configura:
+   ```bash
+   cd ~ && git clone https://github.com/<usuario>/spaincorruption.git && cd spaincorruption
+   cp .env.example .env && chmod 600 .env
+   # En .env: POSTGRES_PASSWORD (genérala con `openssl rand -hex 24`: sin @ / : porque va dentro de
+   # DATABASE_URL) y, si quieres, GEMINI_API_KEY o GROQ_API_KEY con SCORER=gemini o groq.
+   # La DATABASE_URL de .env no se usa en el contenedor: docker-compose.yml la sustituye.
+   docker compose up -d --build
+   docker compose exec web python cli.py probar-gdelt   # ¿responde GDELT desde la IP del droplet?
+   ```
+4. **Certificado:** pídelo para `spaincorruption.jaterli.com` como para tus otros dominios (si tienes uno comodín `*.jaterli.com`, ya vale; cambia las rutas en el `.conf`).
+5. **Proxy:** copia `deploy/spaincorruption.jaterli.com.conf` a la carpeta de sitios del proxy y recarga:
+   ```bash
+   docker exec nginx_reverse_proxy nginx -t && docker exec nginx_reverse_proxy nginx -s reload
+   ```
+
+### Actualizaciones
+
+```bash
+~/spaincorruption/scripts/deploy.sh     # git pull + rebuild (solo si cambió algo más que la documentación) + recarga del proxy
+docker compose logs -f web              # progreso de las descargas
+```
+
+No hace falta cron: la propia app programa sus descargas (ver abajo). Los datos están en el volumen `pgdata`. Copia de seguridad:
+
+```bash
+docker exec spaincorruption_db pg_dump -U corrupcion corrupcion | gzip > ~/backup-spaincorruption-$(date +%F).sql.gz
+```
+
+### Qué hace la app sola
 
 La imagen Docker arranca la web con `ACTUALIZACION_AUTOMATICA=1`. Ese proceso:
 
@@ -87,12 +137,7 @@ La imagen Docker arranca la web con `ACTUALIZACION_AUTOMATICA=1`. Ese proceso:
 
 La web muestra la fecha de la última actualización y avisa mientras el histórico se está completando.
 
-```bash
-docker compose up -d --build       # http://localhost:8000
-docker compose logs -f             # ver el progreso de las descargas
-```
-
-Requisitos del alojamiento:
+Si la despliegas en otro sitio, necesitas:
 
 - **PostgreSQL** (12 o superior). Puede ser el `db` de `docker-compose.yml` o uno gestionado (Supabase, Neon, RDS, el del propio PaaS). Pasa su cadena de conexión en `DATABASE_URL`; para Supabase/Neon añade `?sslmode=require`. Con el `db` de Compose, cambia `POSTGRES_PASSWORD`.
 - **Que no se duerma.** Los planes gratuitos que apagan la app sin tráfico (p. ej. Render free) paran también la actualización diaria. Sirve un VPS pequeño (Hetzner, DigitalOcean, Oracle Cloud Free) o un PaaS de pago con disco (Fly.io, Railway, Render).

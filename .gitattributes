@@ -1,0 +1,3 @@
+# Los scripts se ejecutan en el droplet (Linux): siempre con fin de línea LF
+*.sh text eol=lf
+Dockerfile text eol=lf

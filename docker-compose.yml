@@ -1,0 +1,61 @@
+# Producción (droplet de DigitalOcean), detrás del proxy compartido nginx_reverse_proxy,
+# como el resto de apps del droplet. Para desarrollo local: docker-compose.dev.yml
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: spaincorruption_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: corrupcion
+      POSTGRES_USER: corrupcion
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Solo en la red interna: el resto de apps de web_network no ven la base de datos
+    networks:
+      - interna
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U corrupcion -d corrupcion"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    logging: &logs
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  web:
+    build: .
+    container_name: spaincorruption_web # ← el nombre que usa el upstream del reverse proxy
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://corrupcion:${POSTGRES_PASSWORD}@spaincorruption_db:5432/corrupcion
+      ACTUALIZACION_AUTOMATICA: "1"
+    expose:
+      - "8000" # solo para el proxy; no se publica en el host
+    networks:
+      - web_network
+      - interna
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    logging: *logs
+
+volumes:
+  pgdata:
+
+networks:
+  interna:
+  web_network:
+    external: true # La red debe existir previamente

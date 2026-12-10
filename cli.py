@@ -8,6 +8,7 @@
   python cli.py puntuar [--puntuador gemini] [--limite 500] [--repuntuar]
   python cli.py indice [--granularidad anio]
   python cli.py actualizar                         # lo mismo que hace el servidor cada día
+  python cli.py probar-gdelt                       # ¿responde GDELT desde esta IP?
   python cli.py servir [--puerto 8000] [--host 0.0.0.0]
 """
 import argparse
@@ -66,6 +67,12 @@ def cmd_anuales(a):
     print("Hecho." if not errores else "Errores: " + " | ".join(errores))
 
 
+def cmd_probar_gdelt(a):
+    ok, mensaje = gdelt.probar()
+    print(("OK  " if ok else "ERROR  ") + mensaje)
+    sys.exit(0 if ok else 1)
+
+
 def cmd_actualizar(a):
     actualizacion.actualizar()
 
@@ -105,6 +112,8 @@ def main():
 
     sub.add_parser("rss", help="lee los RSS de los medios españoles y puntúa").set_defaults(f=cmd_rss)
     sub.add_parser("anuales", help="descarga CGPJ, IPC y Banco Mundial").set_defaults(f=cmd_anuales)
+
+    sub.add_parser("probar-gdelt", help="una petición de prueba a GDELT").set_defaults(f=cmd_probar_gdelt)
 
     ac = sub.add_parser("actualizar", help="descarga lo nuevo, completa histórico y puntúa")
     ac.set_defaults(f=cmd_actualizar)

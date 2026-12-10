@@ -125,8 +125,11 @@ def _actualizar(con, log):
 
     # 1. Noticias recientes
     log(f"Noticias recientes ({recientes_desde} → {hoy})")
+    gdelt_funciona = False  # True si GDELT ha devuelto algún artículo en esta ejecución
     try:
-        resumen["nuevas"] += _descargar(con, gdelt, recientes_desde, hoy, log)
+        for lote in gdelt.descargar(recientes_desde, hoy, log=log):
+            gdelt_funciona = gdelt_funciona or bool(lote)
+            resumen["nuevas"] += insertar_noticias(con, lote)
     except Exception as e:
         resumen["errores"].append(f"GDELT recientes: {e}")
     if config.get("GUARDIAN_API_KEY"):
@@ -151,7 +154,26 @@ def _actualizar(con, log):
         try:
             while cursor >= desde:
                 a = max(desde, cursor - timedelta(days=6))
-                resumen["nuevas"] += _descargar(con, gdelt, a, cursor, log)
+                recibidas = 0
+                for lote in gdelt.descargar(a, cursor, log=log):
+                    recibidas += len(lote)
+                    resumen["nuevas"] += insertar_noticias(con, lote)
+                gdelt_funciona = gdelt_funciona or recibidas > 0
+                if recibidas == 0 and not gdelt_funciona:
+                    # GDELT no ha devuelto nada en toda la ejecución: fallo suyo, no semana vacía.
+                    # No se avanza ni se cuenta el intento
+                    resumen["errores"].append(f"GDELT histórico: sin artículos (semana {a} ni recientes); se reintentará")
+                    break
+                if recibidas == 0:
+                    # GDELT funciona pero esta semana sale vacía: se reintenta; solo tras
+                    # 3 intentos se acepta como semana sin datos (si no, se perdería para siempre)
+                    clave = f"semana_vacia_{a.isoformat()}"
+                    intentos = int(leer_meta(con, clave, 0)) + 1
+                    guardar_meta(con, clave, intentos)
+                    if intentos < 3:
+                        resumen["errores"].append(
+                            f"GDELT histórico: semana {a} sin artículos (intento {intentos}/3); se reintentará")
+                        break
                 guardar_meta(con, "relleno_hasta", a.isoformat())
                 cursor = a - timedelta(days=1)
         except Exception as e:
