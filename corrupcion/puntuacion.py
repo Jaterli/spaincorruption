@@ -23,25 +23,57 @@ from . import config
 from .texto import normalizar
 
 # --- Relevancia: el titular/resumen debe tratar de corrupción -------------------------
+# Siempre como palabra (\b): «caja b» sin límite colaba «Unicaja busca...», y los términos
+# en inglés («bribe», «graft») solo traían pueblos (Bribes, Membribe) y apellidos (Grafton).
+# «corrup» va sin límite inicial para incluir «anticorrupción» y el catalán «anticorrupció».
 TERMINOS_CORRUPCION = [
-    r"corrupc", r"corrupt", r"malversa", r"cohecho", r"soborn", r"prevarica",
-    r"trafico de influencias", r"blanqueo", r"mordida", r"comision(es)? ilegal",
-    r"financiacion ilegal", r"caja b", r"desvio de fondos",
+    r"corrup", r"\bmalvers", r"\bcohech", r"\bsoborn", r"\bprevaric",
+    r"\btrafico de influencias", r"\bfinanciacion ilegal", r"\bcaja b\b", r"\bdesvio de fondos",
     # amaño/amañar sin tildes es "amano"/"amanar": solo como palabra completa, porque
     # "tamaño" y "besamanos" lo contienen
     r"\bamanos?\b", r"\bamana(do|da|dos|das|r|ron|ba)\b",
     # "fraude" a secas es demasiado amplio (fraude electoral, estafas...): solo con dinero público
-    r"fraude (en|de|con) (las |los )?(subvencion|ayudas|contrat|fondos|licitacion|la administracion)",
-    r"apropiacion indebida", r"bribe", r"bribery", r"embezzl", r"kickback",
-    r"money laundering", r"graft", r"influence peddling", r"slush fund",
-    r"enchufism", r"nepotism", r"puerta giratoria",
-    r"anticorrupcion",
+    r"\bfraude (en|de|con) (las |los )?(subvencion|ayudas|contrat|fondos|licitacion|la administracion)",
+    r"\benchufism", r"\bmordidas?\b",
+]
+# Ambiguos: solo cuentan si el titular tiene además contexto público. Sin él, el blanqueo
+# suele ser de narcotráfico, el nepotismo de la prensa rosa y las comisiones ilegales de
+# inmobiliarias a inquilinos. «blanqueo» sin límite inicial para incluir «antiblanqueo»
+TERMINOS_AMBIGUOS = [
+    # El sustantivo casi siempre es dinero; el verbo, a menudo figurado («blanquear a Sánchez»):
+    # el verbo solo con dinero detrás
+    r"blanqueos?\b", r"\bblanque\w* (de )?(el |los |las |su |sus )?(dinero|capital|fondos|millones|euros|beneficios|ganancias)",
+    r"\bapropiacion indebida", r"\bnepotism",
+    r"\bpuertas? giratorias?", r"\bcomision(es)? ilegal",
+]
+CONTEXTO_PUBLICO = [
+    r"\bministr", r"\bexministr", r"\bpresident", r"\bexpresident", r"\bsecretario de estado", r"\bconsejer",
+    r"\bconseller", r"\balcald", r"\bexalcald", r"\bconcejal", r"\bedil", r"\bdiputad", r"\bsenador", r"\btesorer",
+    r"\bayuntamiento", r"\bajuntament", r"\bconcello", r"\bjunta de\b", r"\bgobierno", r"\bgovern\b", r"\bxunta\b",
+    r"\bgeneralitat", r"\bdiputacion", r"\bministerio", r"\bconsejeria", r"\badministracion", r"\bfuncionari",
+    r"\bcargos? public", r"\bcontrat\w* public", r"\badjudica", r"\bsubvencion", r"\bdinero public", r"\bfondos public",
+    r"\buco\b", r"\budef\b", r"\bguardia civil", r"\bpolicias?\b", r"\bcasa real", r"\brey emerito",
+    r"\bpp\b", r"\bpsoe\b", r"\bvox\b", r"\bpodemos\b", r"\bsumar\b", r"\bjunts\b", r"\berc\b", r"\bpnv\b", r"\bbildu\b",
+    r"\bciudadanos\b", r"\bpartido popular", r"\bsocialista", r"\bcdc\b", r"\bciu\b", r"\bconvergencia", r"\bpdecat",
+    r"\bbng\b", r"\bupn\b", r"\bcompromis", r"\biu\b",
+    r"\bgurtel", r"\bkitchen\b", r"\bpunica", r"\blezo\b", r"\bbarcenas", r"\bkoldo", r"\babalos", r"\bcerdan",
+    r"\bere\b", r"\beres\b", r"\bpujol", r"\bnoos\b", r"\burdangarin", r"\bzaplana", r"\brato\b", r"\bmascarillas",
+    r"\bmediador\b", r"\bplus ultra", r"\bbegona gomez", r"\bmontoro",
 ]
 # Solo se mira el titular y el arranque del resumen: hay medios que meten el artículo
 # entero en el RSS, y una mención de pasada en el párrafo 20 no hace relevante la noticia
 MAX_RESUMEN = 300
-# Ruido frecuente: "corrupción de menores", deporte, etc.
-TERMINOS_RUIDO = [r"corrupcion de menores", r"datos corruptos", r"archivo corrupto"]
+# Ruido frecuente aunque contenga los términos anteriores
+TERMINOS_RUIDO = [
+    r"\bcorrupcion de menores", r"\bdatos corruptos", r"\barchivos? corruptos?",
+    # «Blanquear» en sentido figurado (a un partido, una ideología, una imagen): no es dinero
+    r"\bblanque\w* (a |al |el |la |los |las |del |de la |de los )?(fascis|franquis|ultraderecha|extrema derecha|bildu|eta\b|terroris|machis|racis|imagen|discurso|odio|agresor)",
+    r"\boperacion blanqueo", r"\bblanqueo dental", r"\bblanqueamiento",
+    # Comisiones que cobran inmobiliarias o bancos a particulares
+    r"\binquilin", r"\bcomisiones? bancari",
+    # Mordeduras
+    r"\bmordida (de|por) (un |una )?(perro|serpiente|tiburon|arana|garrapata|gato|caballo|vibora|medusa)",
+]
 
 # --- Noticias de otros países -----------------------------------------------------------
 # Los medios españoles publican mucha corrupción ajena (Argentina, Israel, Francia...). Un
@@ -77,7 +109,7 @@ ESPANA = [
     r"\bespan", r"\bpp\b", r"\bpsoe\b", r"\bvox\b", r"\bpodemos\b", r"\bsumar\b", r"\bjunts\b", r"\berc\b",
     r"\bpnv\b", r"\bbildu\b", r"\bciudadanos\b", r"\bgeneralitat", r"\bxunta\b", r"\bjunta de ",
     r"\bayuntamiento", r"\bajuntament", r"\bconcello", r"\bdiputacio", r"\bcabildo", r"\bconsell\b",
-    r"\baudiencia nacional", r"\baudiencia provincial", r"\btribunal supremo", r"\bel supremo\b", r"\btsj",
+    r"\baudiencia nacional", r"\baudiencia provincial", r"\btsj",
     r"\bguardia civil", r"\buco\b", r"\bpolicia nacional", r"\bmossos", r"\bertzaintza",
     r"\bfiscalia anticorrupcion", r"\bmoncloa", r"\bcongreso de los diputados",
     r"\bcasa real", r"\brey emerito", r"\bjuan carlos", r"\burdangarin", r"\binfanta",
@@ -133,7 +165,9 @@ def _encuentra(patrones, texto):
 
 def puntuar_keywords(titulo: str, resumen: str = "") -> dict:
     t = normalizar(f"{titulo} {(resumen or '')[:MAX_RESUMEN]}")
-    if _encuentra(TERMINOS_RUIDO, t) or not _encuentra(TERMINOS_CORRUPCION, t):
+    if _encuentra(TERMINOS_RUIDO, t) or not (
+            _encuentra(TERMINOS_CORRUPCION, t)
+            or (_encuentra(TERMINOS_AMBIGUOS, t) and _encuentra(CONTEXTO_PUBLICO, t))):
         return {"relevante": False, "gravedad": None, "fase": None, "motivo": "sin términos de corrupción"}
     if _encuentra(EXTRANJERO, t) and not _encuentra(ESPANA, t):
         return {"relevante": False, "gravedad": None, "fase": None, "motivo": "noticia de otro país"}

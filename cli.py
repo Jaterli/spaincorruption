@@ -8,6 +8,7 @@
   python cli.py rss                               # titulares de hoy de los medios españoles
   python cli.py anuales                           # CGPJ, IPC y Banco Mundial
   python cli.py puntuar [--puntuador gemini] [--limite 500] [--repuntuar]
+  python cli.py agrupar [--desde 2026-01-01]      # une los titulares parecidos en un caso
   python cli.py partidos [--paralelo 6]           # partido implicado en cada caso (IA)
   python cli.py indice [--granularidad anio]
   python cli.py actualizar                         # lo mismo que hace el servidor cada día
@@ -18,7 +19,7 @@ import argparse
 import sys
 from datetime import date
 
-from corrupcion import actualizacion, indice, partidos, puntuacion
+from corrupcion import actualizacion, historias, indice, partidos, puntuacion
 from corrupcion.db import conexion, insertar_noticias
 from corrupcion.fuentes import gdelt, gkg_historico, guardian
 
@@ -53,6 +54,11 @@ def cmd_partidos(a):
     with conexion() as con:
         partidos.clasificar_pendientes(con, max_peticiones=a.max_peticiones, paralelo=a.paralelo,
                                        log=lambda m: print(m, flush=True))
+
+
+def cmd_agrupar(a):
+    with conexion() as con:
+        historias.agrupar(con, desde=a.desde)
 
 
 def cmd_puntuar(a):
@@ -137,6 +143,10 @@ def main():
     pu.add_argument("--limite", type=int)
     pu.add_argument("--repuntuar", action="store_true")
     pu.set_defaults(f=cmd_puntuar)
+
+    ag = sub.add_parser("agrupar", help="une en un caso los titulares parecidos de la misma semana")
+    ag.add_argument("--desde", type=_fecha, help="solo desde esta fecha (por defecto, todo el archivo)")
+    ag.set_defaults(f=cmd_agrupar)
 
     pa = sub.add_parser("partidos", help="clasifica con Gemini el partido implicado en cada caso")
     pa.add_argument("--max-peticiones", type=int, help="por defecto, hasta terminar o agotar la cuota")

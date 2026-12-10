@@ -23,7 +23,7 @@ import time
 import traceback
 from datetime import date, datetime, timedelta, timezone
 
-from . import config, partidos, puntuacion
+from . import config, historias, partidos, puntuacion
 from .db import (conexion, guardar_anuales, guardar_fichero_gkg, guardar_meta, insertar_noticias,
                  leer_meta, recalcular_serie_gkg)
 from .fuentes import cgpj, gdelt, gkg, guardian, indices, rss
@@ -95,6 +95,7 @@ def actualizar_rss(log=print, forzar=False):
         try:
             n = sum(insertar_noticias(con, lote) for lote in rss.descargar(log=log))
             p = puntuacion.puntuar_pendientes(con, fuente="rss", log=log)
+            _agrupar_recientes(con, log)
             guardar_meta(con, "ultima_rss", _ahora())
             log(f"RSS: {n} noticias nuevas, {p} puntuadas")
             return n
@@ -140,12 +141,23 @@ def actualizar_gkg(log=print):
             momento += gkg.PASO
         recalcular_serie_gkg(con, dias)
         puntuadas = puntuacion.puntuar_pendientes(con, fuente="gkg", log=log) if nuevas else 0
+        if nuevas:
+            _agrupar_recientes(con, log)
         if procesados:
             guardar_meta(con, "ultima_gkg", _ahora())
             log(f"GKG: {procesados} ficheros, {nuevas} noticias nuevas, {puntuadas} puntuadas")
         _clasificar_partidos(con, log)
         return procesados
     return _con_cerrojo(_cerrojo_gkg, LLAVE_GKG, tarea, log)
+
+
+def _agrupar_recientes(con, log):
+    """Une las noticias nuevas a casos parecidos de los últimos días (historias.py). Antes de
+    clasificar partidos: así no se pregunta dos veces por el mismo caso"""
+    try:
+        historias.agrupar(con, desde=date.today() - timedelta(days=10), log=log)
+    except Exception:
+        log("Historias: error\n" + traceback.format_exc())
 
 
 def _clasificar_partidos(con, log):

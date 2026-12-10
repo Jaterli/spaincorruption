@@ -1,0 +1,131 @@
+"""Agrupación de titulares en casos («historias») por parecido, no solo por coincidencia exacta.
+
+clave_historia() (texto.py) agrupa titulares casi idénticos: las mismas 10 primeras palabras
+significativas. Pero la misma noticia contada con otras palabras («condena de seis años» /
+«seis años de prisión») quedaba como casos distintos. Aquí se unen titulares publicados con
+pocos días de diferencia que comparten lo distintivo:
+
+  - Cada palabra pesa según lo rara que es (IDF): «Kirchner» o «Usagre» pesan mucho;
+    «supremo», «condena» o «corrupción», poco. Así «el Supremo confirma la condena al alcalde
+    de X» y «...de Y» no se unen (solo comparten palabras comunes).
+  - Parecido = peso de las palabras comunes ÷ peso de las del titular más corto (con más
+    palabras, el titular largo no penaliza al corto), y además ÷ el de la unión, con umbrales.
+  - Los grupos se forman por transitividad dentro de la ventana de días.
+
+Cada grupo se queda con la clave de su historia más numerosa (la que, probablemente, ya
+tiene partido clasificado en casos_partido).
+"""
+import math
+from collections import Counter, defaultdict
+from datetime import timedelta
+
+from .texto import _VACIAS, normalizar
+
+VENTANA_DIAS = 3
+# Un grupo no abarca más de una semana: por transitividad, la cadena de un caso que dura meses
+# (el procesamiento de Puigdemont) uniría hechos distintos de enero y de junio
+MAX_DIAS_GRUPO = 7
+UMBRAL_SOLAPE = 0.6    # peso común ÷ peso del titular más corto
+UMBRAL_JACCARD = 0.35  # peso común ÷ peso de la unión
+MIN_COMUNES = 3        # palabras distintivas en común, como mínimo
+
+
+def palabras(titulo):
+    return {p for p in normalizar(titulo).split() if p not in _VACIAS and len(p) > 2}
+
+
+def _idf(conjuntos):
+    df = Counter(p for c in conjuntos for p in c)
+    n = len(conjuntos)
+    return {p: math.log(n / f) for p, f in df.items()}
+
+
+def parecido(a, b, idf):
+    """Peso de lo común ÷ peso del titular más corto, si además lo común es una parte
+    suficiente de la unión (un titular de tres palabras no se une a cualquiera)"""
+    comunes = a & b
+    if len(comunes) < MIN_COMUNES:
+        return 0.0
+    peso = lambda s: sum(idf.get(p, 0.0) for p in s)
+    pc = peso(comunes)
+    if pc / (peso(a | b) or 1) < UMBRAL_JACCARD:
+        return 0.0
+    return pc / (min(peso(a), peso(b)) or 1)
+
+
+def grupos(filas, idf):
+    """filas: [{id, fecha, titulo, historia}] ordenadas por fecha. Devuelve {historia: historia_final}."""
+    padre = {}
+    extremos = {}  # raíz → (primera fecha, última fecha) del grupo
+
+    def raiz(h):
+        while padre.get(h, h) != h:
+            padre[h] = padre.get(padre[h], padre[h])
+            h = padre[h]
+        return h
+
+    # Un titular por historia y día basta para comparar (las copias de agencia son idénticas)
+    vistos, items = set(), []
+    for f in filas:
+        k = (f["historia"], f["fecha"])
+        if k not in vistos:
+            vistos.add(k)
+            items.append((f["fecha"], f["historia"], palabras(f["titulo"])))
+    # Índice invertido por palabra distintiva para no comparar todos con todos
+    por_palabra = defaultdict(list)
+    for i, (_, _, ps) in enumerate(items):
+        for p in ps:
+            por_palabra[p].append(i)
+    ventana, maximo = timedelta(days=VENTANA_DIAS), timedelta(days=MAX_DIAS_GRUPO)
+    for fecha, h, _ in items:
+        a, b = extremos.get(h, (fecha, fecha))
+        extremos[h] = (min(a, fecha), max(b, fecha))
+    for i, (fi, hi, pi) in enumerate(items):
+        candidatos = set()
+        for p in pi:
+            if idf.get(p, 0) >= 3:  # solo palabras poco frecuentes generan candidatos
+                candidatos.update(j for j in por_palabra[p] if j > i)
+        for j in candidatos:
+            fj, hj, pj = items[j]
+            ri, rj = raiz(hi), raiz(hj)
+            if abs(fj - fi) > ventana or ri == rj:
+                continue
+            (a1, b1), (a2, b2) = extremos[ri], extremos[rj]
+            if max(b1, b2) - min(a1, a2) > maximo or parecido(pi, pj, idf) < UMBRAL_SOLAPE:
+                continue
+            padre[rj] = ri
+            extremos[ri] = (min(a1, a2), max(b1, b2))
+    # Representante de cada grupo: la historia con más noticias
+    tam = Counter(f["historia"] for f in filas)
+    miembros = defaultdict(list)
+    for h in tam:
+        miembros[raiz(h)].append(h)
+    final = {}
+    for hs in miembros.values():
+        rep = max(hs, key=lambda h: (tam[h], h))
+        for h in hs:
+            final[h] = rep
+    return final
+
+
+def agrupar(con, desde=None, log=print):
+    """Reagrupa las noticias relevantes desde `desde` (fecha; None = todas). Devuelve cuántas
+    noticias cambian de historia."""
+    # El peso de cada palabra se calcula sobre todo el archivo: con una ventana corta, el nombre
+    # del caso de la semana parecería una palabra común
+    todos = con.execute("SELECT titulo FROM noticias WHERE relevante").fetchall()
+    idf = _idf([palabras(f["titulo"]) for f in todos])
+    sql = "SELECT id, fecha, titulo, historia FROM noticias WHERE relevante"
+    args = []
+    if desde:
+        sql += " AND fecha >= %s"
+        args.append(desde - timedelta(days=VENTANA_DIAS))
+    filas = con.execute(sql + " ORDER BY fecha", args).fetchall()
+    final = grupos(filas, idf)
+    cambios = [(f["id"], final[f["historia"]]) for f in filas if final[f["historia"]] != f["historia"]]
+    if cambios:
+        ids, hs = zip(*cambios)
+        con.execute("""UPDATE noticias n SET historia = x.h
+                       FROM unnest(%s::bigint[], %s::text[]) AS x(id, h) WHERE n.id = x.id""", [list(ids), list(hs)])
+    log(f"Historias: {len(cambios)} noticias unidas a otro caso parecido")
+    return len(cambios)

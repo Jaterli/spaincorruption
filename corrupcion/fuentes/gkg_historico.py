@@ -21,6 +21,7 @@ import csv
 import sys
 from datetime import datetime, timezone
 
+from .. import historias
 from ..db import guardar_ficheros_gkg, insertar_noticias_puntuadas, recalcular_serie_gkg
 from ..puntuacion import puntuar_keywords
 from ..texto import clave_historia
@@ -148,6 +149,7 @@ def importar(con, rutas, log=print, lote_ficheros=500):
     volcar()
     log(f"Recalculando la serie diaria de {len(dias)} días…")
     recalcular_serie_gkg(con, dias)
+    historias.agrupar(con, log=log)
     log(f"Hecho: {totales['ficheros']} ficheros de 15 min, {totales['titulares']} titulares de "
         f"medios españoles, {totales['corrupcion']} de corrupción ({totales['nuevas']} noticias nuevas).")
     return totales
