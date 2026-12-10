@@ -6,8 +6,8 @@
   --text-secondary: #666666;
   --grid: #e6e6e3;
   --axis: #b9b9b5;
-  --series-1: #257de0;
-  --series-1-soft: rgba(37, 125, 224, .10);
+  --series-1: #3b4048;
+  --series-1-soft: rgba(59, 64, 72, .09);
   --crit: #c8102e;
   /* Colores de partido (los habituales de cada uno), solo para lo que trata de partidos */
   --pp: #1d6fc4; --psoe: #d42a20; --vox: #4c9a28; --podemos: #6b3fa0; --sumar: #d0246c;
@@ -23,8 +23,8 @@
     --text-secondary: #9c9c9c;
     --grid: #2c2c2c;
     --axis: #4a4a4a;
-    --series-1: #338ced;
-    --series-1-soft: rgba(51, 140, 237, .16);
+    --series-1: #c3c7cd;
+    --series-1-soft: rgba(195, 199, 205, .12);
     --crit: #ff6b6b;
     --pp: #4b9ae8; --psoe: #ff5b4f; --vox: #6cc443; --podemos: #a679dd; --sumar: #ff5c9b;
     --junts: #2ccfbc; --erc: #f5b928; --pnv: #3fae63; --bildu: #b4d43a; --cs: #ff9a3c;
@@ -46,7 +46,8 @@ h2 { font-size: 17px; margin: 0; }
 h3 { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin: 0 0 6px; }
 .sub, .nota { color: var(--text-secondary); margin: 0 0 12px; }
 .nota { font-size: 13px; }
-a { color: var(--series-1); }
+a { color: var(--text-primary); text-decoration-color: var(--axis); text-underline-offset: 2px; }
+a:hover { text-decoration-color: currentColor; }
 
 .filtros { display: flex; flex-wrap: wrap; gap: 16px; margin: 18px 0; align-items: end; }
 .filtros label { display: flex; flex-direction: column; font-size: 12px; color: var(--text-secondary); gap: 4px; }
@@ -105,11 +106,11 @@ input[type=search] { min-width: 240px; }
 .tooltip .t { color: var(--text-secondary, #666); margin-bottom: 4px; }
 .tooltip .fila { display: flex; align-items: center; gap: 6px; }
 .tooltip .fila strong { font-size: 14px; font-variant-numeric: tabular-nums; }
-.tooltip .clave { width: 12px; height: 2px; background: var(--series-1, #257de0); border-radius: 1px; }
+.tooltip .clave { width: 12px; height: 2px; background: var(--series-1, #3b4048); border-radius: 1px; }
 .tooltip .clave.punto-clave { width: 8px; height: 8px; border-radius: 50%; }
 
-button.enlace { background: none; border: 0; color: var(--series-1); font: inherit; font-size: 13px; cursor: pointer; padding: 0; }
-button.enlace:hover { text-decoration: underline; }
+button.enlace { background: none; border: 0; color: var(--text-secondary); font: inherit; font-size: 13px; cursor: pointer; padding: 0; text-decoration: underline; text-decoration-color: var(--axis); text-underline-offset: 2px; }
+button.enlace:hover { color: var(--text-primary); text-decoration-color: currentColor; }
 
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
 th { text-align: left; font-weight: 600; color: var(--text-secondary); border-bottom: 1px solid var(--axis); padding: 6px 8px; }
@@ -117,7 +118,7 @@ td { border-bottom: 1px solid var(--grid); padding: 7px 8px; vertical-align: top
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .tabla-datos { max-height: 320px; overflow: auto; margin-top: 8px; }
 .grav { display: inline-block; min-width: 26px; text-align: center; font-weight: 650; border-radius: 4px; padding: 0 4px; border: 1px solid var(--axis); }
-.grav.alta { border-color: var(--crit); color: var(--crit); }
+.grav.alta { background: var(--text-primary); border-color: var(--text-primary); color: var(--surface-1); }
 td.medio { color: var(--text-secondary); white-space: nowrap; }
 .mas-medios { color: var(--text-secondary); cursor: help; border-bottom: 1px dotted currentColor; }
 td.fecha { white-space: nowrap; font-variant-numeric: tabular-nums; }
