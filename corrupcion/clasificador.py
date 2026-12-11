@@ -13,8 +13,12 @@ explicable.
             debate político) | opinion (columnas, análisis, entrevistas, encuestas, reportajes) |
             otro (leyes, reformas, planes, nombramientos, informes generales)
   fase      solo para los hechos (ver FASES); «ninguna» para el resto
-  partidos  implicados (no los que acusan), como partidos.py
+  partidos  implicados (no los que acusan), como partidos.py; en las acusaciones, los acusados
+  acusadores  solo en las acusaciones: quién acusa y de qué partido es, y cómo lo sabe
+            (VIAS; ver acusaciones.py). Se guardan en casos_acusacion. Va en la misma
+            petición para no leer dos veces los mismos titulares.
 """
+import json
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -25,17 +29,26 @@ from .partidos import PARTIDOS, CuotaAgotada, _normalizar_partido, modelo_config
 FASES = ["ninguna", "sospecha", "denuncia", "investigacion", "imputacion", "procesamiento", "juicio",
          "condena", "firme", "absolucion", "archivo"]
 TIPOS = ["hecho", "acusacion", "opinion", "otro"]
+VIAS = ["nombrado", "miembro", "gobierno", "sin_partido", "desconocido"]
+NINGUNO = "ninguno"
 
 ESQUEMA = {
     "type": "object", "additionalProperties": False, "required": ["r"],
     "properties": {"r": {"type": "array", "items": {
-        "type": "object", "additionalProperties": False, "required": ["i", "es", "tipo", "fase", "p"],
+        "type": "object", "additionalProperties": False, "required": ["i", "es", "tipo", "fase", "p", "o"],
         "properties": {
             "i": {"type": "integer"},
             "es": {"type": "boolean"},
             "tipo": {"type": "string", "enum": TIPOS},
             "fase": {"type": "string", "enum": FASES},
             "p": {"type": "array", "items": {"type": "string", "enum": PARTIDOS}},
+            "o": {"type": "array", "items": {
+                "type": "object", "additionalProperties": False, "required": ["quien", "partido", "via"],
+                "properties": {
+                    "quien": {"type": "string"},
+                    "partido": {"type": "string", "enum": PARTIDOS + [NINGUNO]},
+                    "via": {"type": "string", "enum": VIAS},
+                }}},
         }}}},
 }
 
@@ -88,20 +101,64 @@ fase (solo si tipo es «hecho»; si no, «ninguna»). La fase en que está el ca
 
 p: partidos políticos españoles IMPLICADOS: el de las personas o instituciones sospechosas,
   investigadas, acusadas o condenadas, o el que se financió ilegalmente. No el que denuncia, acusa,
-  critica o pide dimisiones. Un cargo cuenta para su partido solo si lo sabes con seguridad para
-  la fecha. Si no se puede saber con seguridad, lista vacía.
+  critica o pide dimisiones. En una acusación, el partido ACUSADO de corrupción o de taparla («el
+  Gobierno de Sánchez», «el sanchismo» → PSOE). Un cargo cuenta para su partido solo si lo sabes
+  con seguridad para la fecha. Si no se puede saber con seguridad, lista vacía.
   Etiquetas: {partidos}. Junts incluye CiU, Convergència y PDeCAT; Podemos incluye Unidas Podemos;
   Otro, cualquier otro partido español.
 
+o: SOLO si tipo es «acusacion» (si no, lista vacía): quién ACUSA de corrupción a otros (lo
+  denuncia, lo critica, pide explicaciones o dimisiones por ello). Como mucho 3. Para cada uno:
+  - quien: su nombre corto, como sale en el titular («Ayuso», «el PP», «Gobierno de Sánchez», «CCOO»).
+  - partido y via:
+    - nombrado: el titular presenta al propio partido como el que acusa («el PP pide...», «Vox
+      acusa...», «Buruaga (PP): ...»). partido = ese partido.
+    - miembro: una persona que sabes CON SEGURIDAD que era dirigente, cargo público, candidato o
+      portavoz de un partido EN ESA FECHA (Feijóo, Tellado, Ayuso, Almeida → PP; Óscar Puente,
+      Bolaños → PSOE; Abascal → Vox). Ojo con quien cambió de partido.
+    - gobierno: un Gobierno (de España, autonómico o municipal) o un ministerio o consejería:
+      el partido que lo presidía en esa fecha (Gobierno de España desde junio de 2018 → PSOE),
+      salvo que el titular nombre a un ministro de otro partido de la coalición.
+    - sin_partido: jueces, fiscales, periodistas, tertulianos, sindicatos, patronal,
+      asociaciones (Manos Limpias, Hazte Oír), empresas, clubes, aficionados, ciudadanos.
+      partido = «ninguno».
+    - desconocido: se nombra a alguien pero no sabes su partido con seguridad. partido = «ninguno».
+  No son acusadores: quien se defiende o niega una acusación (es el acusado), quien opina de la
+  corrupción en general sin señalar a nadie, quien promete limpieza o reacciona a un caso de su
+  propio partido sin acusar a otros. Si nadie acusa a nadie, lista vacía.
+  IMPORTANTE: en una acusación, si el titular dice quién acusa («ERC y Bildu critican...», «El PSOE
+  andaluz exige...», «Rufián llama corruptos al PP», «Bolaños cree que...»), o NO puede ir vacía:
+  pon a cada uno, aunque no sepas su partido (via «desconocido»).
+  Puede haber acusaciones dentro de un mismo partido (Ayuso contra la dirección del PP en 2022):
+  entonces el partido sale en o y en p.
+
 Devuelve SOLO este JSON, una entrada por caso y en el mismo orden:
-{{"r": [{{"i": 1, "es": true, "tipo": "hecho", "fase": "imputacion", "p": ["PP"]}}]}}
+{{"r": [{{"i": 1, "es": true, "tipo": "hecho", "fase": "imputacion", "p": ["PP"], "o": []}},
+        {{"i": 2, "es": true, "tipo": "acusacion", "fase": "ninguna", "p": ["PSOE"],
+          "o": [{{"quien": "Feijóo", "partido": "PP", "via": "miembro"}}]}}]}}
 
 Casos:
 {casos}"""
 
 
+def normalizar_acusadores(lista):
+    """[{quien, partido, via}] del modelo -> como mucho 3, con partido None si no tiene o no se sabe"""
+    acusadores = []
+    for a in (lista or [])[:3]:
+        via = a.get("via") if a.get("via") in VIAS else "desconocido"
+        partido = _normalizar_partido(a.get("partido")) if a.get("partido") != NINGUNO else None
+        if via in ("sin_partido", "desconocido") or not partido:
+            partido = None
+            via = via if via in ("sin_partido", "desconocido") else "desconocido"
+        quien = (a.get("quien") or "").strip()[:80]
+        if quien:
+            acusadores.append({"quien": quien, "partido": partido, "via": via})
+    return acusadores
+
+
 def clasificar_lote(casos, modelo=None):
-    """casos: [{"fecha", "titulos": [...]}] -> [{"es", "tipo", "fase", "partidos"}] en el mismo orden"""
+    """casos: [{"fecha", "titulos": [...]}] -> [{"es", "tipo", "fase", "partidos", "acusadores"}] en el
+    mismo orden. acusadores, solo en las acusaciones"""
     bloques = []
     for i, c in enumerate(casos, 1):
         lineas = "\n".join(f"- {t[:300]}" for t in c["titulos"])
@@ -116,11 +173,13 @@ def clasificar_lote(casos, modelo=None):
         tipo = e["tipo"] if e["tipo"] in TIPOS else "otro"
         fase = e["fase"] if tipo == "hecho" and e["fase"] in FASES else "ninguna"
         partidos = sorted({_normalizar_partido(p) for p in e.get("p") or []} - {None})
-        salida.append({"es": bool(e["es"]), "tipo": tipo, "fase": fase, "partidos": partidos})
+        acusadores = normalizar_acusadores(e.get("o")) if tipo == "acusacion" else []
+        salida.append({"es": bool(e["es"]), "tipo": tipo, "fase": fase, "partidos": partidos, "acusadores": acusadores})
     return salida
 
 
-LOTE = 30
+# 25 y no 30: con los acusadores, la respuesta es más larga (con 30, 1 de cada 16 se cortaba)
+LOTE = 25
 MAX_TITULARES = 5
 # Si llegan noticias nuevas a un caso de estos últimos días, se vuelve a clasificar (la fase avanza)
 DIAS_RECLASIFICAR = 30
@@ -154,6 +213,23 @@ def _guardar(con, lote, resultados, modelo):
             partidos = EXCLUDED.partidos, modelo = EXCLUDED.modelo, ultima = EXCLUDED.ultima, clasificado = now()""",
         [modelo, [c["historia"] for c in lote], [r["es"] for r in resultados], [r["tipo"] for r in resultados],
          [r["fase"] for r in resultados], ["|".join(r["partidos"]) for r in resultados], [c["fecha"] for c in lote]])
+    # Quién acusa a quién (página /acusaciones/): destino = los partidos acusados (p)
+    acus = [(c, r) for c, r in zip(lote, resultados) if r["es"] and r["tipo"] == "acusacion"]
+    otros = [c["historia"] for c, r in zip(lote, resultados) if not (r["es"] and r["tipo"] == "acusacion")]
+    if acus:
+        con.execute("""
+            INSERT INTO casos_acusacion (historia, acusadores, origen, destino, modelo, ultima)
+            SELECT h, a::jsonb, COALESCE(string_to_array(NULLIF(o, ''), '|'), '{}'),
+                   COALESCE(string_to_array(NULLIF(d, ''), '|'), '{}'), %s, u
+            FROM unnest(%s::text[], %s::text[], %s::text[], %s::text[], %s::date[]) AS x(h, a, o, d, u)
+            ON CONFLICT (historia) DO UPDATE SET acusadores = EXCLUDED.acusadores, origen = EXCLUDED.origen,
+                destino = EXCLUDED.destino, modelo = EXCLUDED.modelo, ultima = EXCLUDED.ultima, clasificado = now()""",
+            [modelo, [c["historia"] for c, _ in acus],
+             [json.dumps(r["acusadores"], ensure_ascii=False) for _, r in acus],
+             ["|".join(sorted({a["partido"] for a in r["acusadores"] if a["partido"]})) for _, r in acus],
+             ["|".join(r["partidos"]) for _, r in acus], [c["fecha"] for c, _ in acus]])
+    if otros:  # ya no es una acusación (se ha reclasificado)
+        con.execute("DELETE FROM casos_acusacion WHERE historia = ANY(%s)", [otros])
 
 
 def clasificar_pendientes(con, max_peticiones=None, paralelo=None, log=print):

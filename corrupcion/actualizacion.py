@@ -171,7 +171,8 @@ def _clasificar_casos(con, log):
         clasificador.clasificar_pendientes(con, max_peticiones=int(config.get("CLASIFICADOR_PETICIONES", 4)), log=log)
     except Exception:
         log("Clasificador: error\n" + traceback.format_exc())
-    # Quién acusa a quién, en las acusaciones recién clasificadas (página /acusaciones/)
+    # Quién acusa a quién: lo da ya el clasificador en la misma petición. Esto solo analiza las
+    # acusaciones que se hayan quedado sin hacer (normalmente ninguna, así que no gasta nada)
     try:
         acusaciones.clasificar_pendientes(con, max_peticiones=int(config.get("ACUSACIONES_PETICIONES", 2)), log=log)
     except Exception:

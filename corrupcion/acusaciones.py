@@ -1,8 +1,8 @@
 """Quién acusa a quién: origen y destino de las acusaciones políticas de corrupción.
 
 El clasificador (clasificador.py) marca como «acusacion» los casos que son declaraciones,
-críticas o debate político, y da los partidos acusados. Aquí la IA vuelve a leer solo esos
-casos y dice quién acusa y de qué partido es, y cómo lo sabe:
+críticas o debate político y, en la misma petición, dice los partidos acusados y quién acusa,
+de qué partido es y cómo lo sabe (lo guarda en casos_acusacion):
 
   nombrado     el titular nombra al partido como acusador («el PP pide...», «Vox acusa...»)
   miembro      una persona que el modelo sabe que era dirigente, cargo o portavoz de ese
@@ -13,6 +13,10 @@ casos y dice quién acusa y de qué partido es, y cómo lo sabe:
 
 «miembro» y «gobierno» son deducciones del modelo: la página las separa de «nombrado», que
 sale del propio titular. Tabla casos_acusacion; destino = partidos acusados.
+
+Este módulo tiene su propia petición, más corta, solo para las acusaciones que se quedaran sin
+analizar (clasificadas antes de que el clasificador lo hiciera todo junto, o heredadas al
+agrupar casos). Normalmente no hay ninguna. Y las consultas de la página /acusaciones/.
 """
 import json
 import re
@@ -20,12 +24,10 @@ import threading
 import time
 from collections import Counter
 
-from .clasificador import procesar_lotes
+from .clasificador import NINGUNO, VIAS, normalizar_acusadores, procesar_lotes
 from .partidos import ALIAS, PARTIDOS, _normalizar_partido, pedir_json
 from .texto import normalizar
 
-VIAS = ["nombrado", "miembro", "gobierno", "sin_partido", "desconocido"]
-NINGUNO = "ninguno"
 LOTE = 30
 MAX_TITULARES = 5
 
@@ -101,16 +103,7 @@ def clasificar_lote(casos, modelo=None):
         raise ValueError(f"el modelo devolvió {len(filas)} respuestas para {len(casos)} casos")
     salida = []
     for i in range(1, len(casos) + 1):
-        acusadores = []
-        for a in (filas[i].get("o") or [])[:3]:
-            via = a.get("via") if a.get("via") in VIAS else "desconocido"
-            partido = _normalizar_partido(a.get("partido")) if a.get("partido") != NINGUNO else None
-            if via in ("sin_partido", "desconocido") or not partido:
-                partido = None
-                via = via if via in ("sin_partido", "desconocido") else "desconocido"
-            quien = (a.get("quien") or "").strip()[:80]
-            if quien:
-                acusadores.append({"quien": quien, "partido": partido, "via": via})
+        acusadores = normalizar_acusadores(filas[i].get("o"))
         destino = sorted({_normalizar_partido(p) for p in filas[i].get("d") or []} - {None})
         origen = sorted({a["partido"] for a in acusadores if a["partido"]})
         salida.append({"acusadores": acusadores, "origen": origen, "destino": destino})
