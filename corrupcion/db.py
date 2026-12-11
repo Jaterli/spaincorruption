@@ -46,7 +46,8 @@ BEGIN
     END IF;
 END $$;
 
--- Partidos implicados en cada caso, según el clasificador de IA (partidos.py).
+-- Partidos implicados en cada caso, según el primer clasificador de IA (partidos.py). Ya no
+-- se usa: ahora los da casos_ia. Se conserva como referencia.
 -- partidos = '{}' cuando no se puede identificar ninguno; modelo = 'sin-cargo' si ni se preguntó
 CREATE TABLE IF NOT EXISTS casos_partido (
     historia    TEXT PRIMARY KEY,
@@ -81,6 +82,51 @@ CREATE TABLE IF NOT EXISTS casos_pagina (
     oculto    BOOLEAN NOT NULL DEFAULT false
 );
 CREATE INDEX IF NOT EXISTS ix_casos_pagina_historia ON casos_pagina (historia);
+
+-- Clasificación de cada caso por IA (clasificador.py): si es corrupción en España, el tipo de
+-- noticia, la fase y los partidos implicados. ultima = fecha de la noticia más reciente del caso
+-- cuando se clasificó (si llegan noticias nuevas, se vuelve a clasificar)
+CREATE TABLE IF NOT EXISTS casos_ia (
+    historia    TEXT PRIMARY KEY,
+    es          BOOLEAN NOT NULL,
+    tipo        TEXT NOT NULL,
+    fase        TEXT NOT NULL,
+    partidos    TEXT[] NOT NULL DEFAULT '{}',
+    modelo      TEXT NOT NULL,
+    ultima      DATE,
+    clasificado TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Noticias tal como cuentan en el índice: las reglas (puntuacion.py) deciden qué titulares
+-- hablan de corrupción y la IA (casos_ia) juzga el caso. Cuentan los hechos (gravedad por la
+-- fase, +1 por alto cargo y +1 por millones, como en las reglas) y las acusaciones políticas
+-- (gravedad 1); las absoluciones y los archivos valen 2. Las opiniones, lo de otro tipo y lo
+-- que no es corrupción en España no cuentan. Los casos aún sin clasificar conservan la
+-- gravedad de las reglas. partidos: solo en los hechos (acusar no implica al acusado)
+CREATE OR REPLACE VIEW noticias_eval AS
+SELECT n.id, n.url, n.titulo, n.resumen, n.fecha, n.medio, n.idioma, n.fuente, n.historia,
+       n.motivo, n.puntuador,
+       n.relevante AND (i.historia IS NULL OR (i.es AND i.tipo IN ('hecho', 'acusacion'))) AS relevante,
+       (CASE WHEN i.historia IS NULL THEN n.gravedad
+             WHEN NOT i.es OR i.tipo NOT IN ('hecho', 'acusacion') THEN NULL
+             WHEN i.tipo = 'acusacion' THEN 1
+             WHEN i.fase IN ('absolucion', 'archivo') THEN 2
+             ELSE LEAST(10, CASE i.fase WHEN 'sospecha' THEN 2 WHEN 'denuncia' THEN 3
+                                        WHEN 'investigacion' THEN 4 WHEN 'imputacion' THEN 5
+                                        WHEN 'procesamiento' THEN 6 WHEN 'juicio' THEN 7
+                                        WHEN 'condena' THEN 8 WHEN 'firme' THEN 9 ELSE 1 END
+                            + (n.motivo LIKE '%alto cargo%')::int
+                            + (n.motivo LIKE '%grandes cantidades%')::int)
+        END)::real AS gravedad,
+       CASE WHEN i.historia IS NULL THEN n.fase
+            WHEN i.tipo = 'acusacion' THEN 'acusación política'
+            ELSE CASE i.fase WHEN 'ninguna' THEN 'mención' WHEN 'investigacion' THEN 'investigación'
+                             WHEN 'imputacion' THEN 'imputación' WHEN 'firme' THEN 'sentencia firme'
+                             WHEN 'absolucion' THEN 'absolución' ELSE i.fase END
+       END AS fase,
+       i.tipo,
+       CASE WHEN i.es AND i.tipo = 'hecho' THEN i.partidos END AS partidos
+FROM noticias n LEFT JOIN casos_ia i USING (historia);
 
 -- Estado de las actualizaciones automáticas (clave/valor)
 CREATE TABLE IF NOT EXISTS meta (

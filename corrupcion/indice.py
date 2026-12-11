@@ -47,7 +47,7 @@ def serie(con, granularidad="mes", fuente=None):
     filas = con.execute(f"""
         WITH h AS (
             SELECT {per} AS periodo, historia, MAX(gravedad) AS g, COUNT(*) AS n
-            FROM noticias
+            FROM noticias_eval
             WHERE relevante AND gravedad IS NOT NULL {filtro}
             GROUP BY periodo, historia
         )
@@ -159,22 +159,25 @@ def por_gobierno(con, fuente=None):
 
 
 def por_partido(con, granularidad="anio", fuente=None):
-    """Por periodo: casos de corrupción y, de ellos, en cuántos aparece implicado cada partido
-    (según el clasificador de IA, tabla casos_partido). Mismas noticias que el índice: con
-    «todas», solo el GKG si lo hay."""
+    """Por periodo: casos de corrupción probados en hechos (no acusaciones ni opiniones) y, de
+    ellos, en cuántos aparece implicado cada partido, según el clasificador de IA (casos_ia).
+    casos incluye los aún sin clasificar; clasificados, solo los hechos ya clasificados.
+    Mismas noticias que el índice: con «todas», solo el GKG si lo hay."""
     per = PERIODO_SQL[granularidad]
     if fuente in (None, "", "gkg") and _titulares(con, granularidad):
         fuente = "gkg"
     filtro, args = ("AND fuente = %s", [fuente]) if fuente else ("", [])
-    casos = f"""SELECT {per} AS periodo, historia FROM noticias
+    casos = f"""SELECT {per} AS periodo, historia FROM noticias_eval
                 WHERE relevante AND gravedad IS NOT NULL {filtro} GROUP BY 1, 2"""
     totales = con.execute(f"""
-        SELECT h.periodo, COUNT(*)::int AS casos, COUNT(c.historia)::int AS clasificados
-        FROM ({casos}) h LEFT JOIN casos_partido c USING (historia)
+        SELECT h.periodo, (COUNT(*) FILTER (WHERE c.historia IS NULL OR c.tipo = 'hecho'))::int AS casos,
+               (COUNT(*) FILTER (WHERE c.tipo = 'hecho'))::int AS clasificados
+        FROM ({casos}) h LEFT JOIN casos_ia c USING (historia)
         GROUP BY 1 ORDER BY 1""", args).fetchall()
     partidos = con.execute(f"""
         SELECT h.periodo, p.partido, COUNT(*)::int AS casos
-        FROM ({casos}) h JOIN casos_partido c USING (historia), unnest(c.partidos) AS p(partido)
+        FROM ({casos}) h JOIN casos_ia c USING (historia), unnest(c.partidos) AS p(partido)
+        WHERE c.es AND c.tipo = 'hecho'
         GROUP BY 1, 2""", args).fetchall()
     hoy = date.today()
     en_curso = hoy.strftime("%Y-%m") if granularidad == "mes" else str(hoy.year)
@@ -198,9 +201,9 @@ def por_medio(con, minimo=300):
     base = """
         WITH n AS (
             SELECT lower(regexp_replace(n.medio, '^www\\.', '')) AS medio,
-                   to_char(n.fecha, 'YYYY-MM') AS mes, c.partidos
-            FROM noticias n JOIN casos_partido c USING (historia)
-            WHERE n.relevante AND n.fuente = 'gkg' AND n.medio IS NOT NULL)"""
+                   to_char(n.fecha, 'YYYY-MM') AS mes, n.partidos
+            FROM noticias_eval n
+            WHERE n.relevante AND n.partidos IS NOT NULL AND n.fuente = 'gkg' AND n.medio IS NOT NULL)"""
     total = con.execute(base + " SELECT count(*) AS n FROM n").fetchone()["n"]
     if not total:
         return {"minimo": minimo, "partidos": [], "medios": []}

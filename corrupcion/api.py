@@ -68,11 +68,11 @@ def resumen():
                    (COUNT(*) FILTER (WHERE relevante IS NULL))::int AS sin_puntuar,
                    (COUNT(DISTINCT historia) FILTER (WHERE relevante))::int AS historias,
                    MIN(fecha) AS desde, MAX(fecha) AS hasta
-            FROM noticias""").fetchone()
+            FROM noticias_eval""").fetchone()
         fuentes = [dict(r) for r in con.execute(
             "SELECT fuente, COUNT(*)::int AS n FROM noticias GROUP BY fuente")]
         fases = [dict(r) for r in con.execute("""
-            SELECT fase, COUNT(*)::int AS n FROM noticias WHERE relevante
+            SELECT fase, COUNT(*)::int AS n FROM noticias_eval WHERE relevante
             GROUP BY fase ORDER BY MIN(gravedad)""")]
         return {**dict(f), "fuentes": fuentes, "fases": fases}
 
@@ -141,7 +141,7 @@ def noticias(periodo: str | None = None, min_gravedad: float = 1, q: str | None 
     sql = f"""
         WITH n AS (
             SELECT id, titulo, url, fecha, medio, fuente, gravedad, fase, motivo, puntuador, historia
-            FROM noticias WHERE {" AND ".join(filtros)}
+            FROM noticias_eval WHERE {" AND ".join(filtros)}
         ), caso AS (
             SELECT DISTINCT ON (historia) * FROM n ORDER BY historia, gravedad DESC, fecha, id
         ), cuenta AS (

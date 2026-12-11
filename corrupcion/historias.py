@@ -13,7 +13,7 @@ pocos días de diferencia que comparten lo distintivo:
   - Los grupos se forman por transitividad dentro de la ventana de días.
 
 Cada grupo se queda con la clave de su historia más numerosa (la que, probablemente, ya
-tiene partido clasificado en casos_partido).
+tiene su clasificación en casos_ia). Si no la tiene, hereda la de uno de los miembros.
 """
 import math
 from collections import Counter, defaultdict
@@ -149,6 +149,17 @@ def agrupar(con, desde=None, log=print):
             UPDATE casos_partido c SET partidos = u.partidos
             FROM u WHERE c.historia = u.r AND c.partidos IS DISTINCT FROM u.partidos""",
             [reps, ["\x1f".join(ms) for ms in miembros]])
+        # Clasificación de la IA (casos_ia): si la historia que da nombre al grupo no la tiene,
+        # hereda la de un miembro (la de más noticias). Si llegan noticias nuevas, se reclasifica
+        con.execute("""
+            WITH g AS (SELECT r, m FROM unnest(%s::text[], %s::text[]) AS x(r, ms), unnest(string_to_array(ms, '\x1f')) AS m),
+                 n AS (SELECT historia, COUNT(*) AS n FROM noticias WHERE historia = ANY(%s) GROUP BY 1),
+                 c AS (SELECT DISTINCT ON (g.r) g.r, i.* FROM g JOIN casos_ia i ON i.historia = g.m
+                       LEFT JOIN n ON n.historia = g.m WHERE g.m <> g.r ORDER BY g.r, n.n DESC NULLS LAST)
+            INSERT INTO casos_ia (historia, es, tipo, fase, partidos, modelo, ultima, clasificado)
+            SELECT r, es, tipo, fase, partidos, modelo, ultima, clasificado FROM c
+            ON CONFLICT (historia) DO NOTHING""",
+            [reps, ["\x1f".join(ms) for ms in miembros], [m for ms in miembros for m in ms]])
     # Páginas y resúmenes de las historias que han quedado dentro de otra: pasan a la que da
     # nombre al grupo (las páginas conservan su id: su dirección redirige a la canónica)
     movidas = [(h, r) for h, r in final.items() if h != r and h in con_pagina]

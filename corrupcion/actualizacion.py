@@ -23,7 +23,7 @@ import time
 import traceback
 from datetime import date, datetime, timedelta, timezone
 
-from . import config, historias, partidos, puntuacion, resumenes
+from . import clasificador, config, historias, partidos, puntuacion, resumenes
 from .db import (conexion, guardar_anuales, guardar_fichero_gkg, guardar_meta, insertar_noticias,
                  leer_meta, recalcular_serie_gkg)
 from .fuentes import cgpj, gdelt, gkg, guardian, indices, rss
@@ -146,29 +146,31 @@ def actualizar_gkg(log=print):
         if procesados:
             guardar_meta(con, "ultima_gkg", _ahora())
             log(f"GKG: {procesados} ficheros, {nuevas} noticias nuevas, {puntuadas} puntuadas")
-        _clasificar_partidos(con, log)
+        _clasificar_casos(con, log)
         return procesados
     return _con_cerrojo(_cerrojo_gkg, LLAVE_GKG, tarea, log)
 
 
 def _agrupar_recientes(con, log):
     """Une las noticias nuevas a casos parecidos de los últimos días (historias.py). Antes de
-    clasificar partidos: así no se pregunta dos veces por el mismo caso"""
+    clasificar los casos: así no se pregunta dos veces por el mismo"""
     try:
         historias.agrupar(con, desde=date.today() - timedelta(days=10), log=log)
     except Exception:
         log("Historias: error\n" + traceback.format_exc())
 
 
-def _clasificar_partidos(con, log):
-    """Partido implicado de los casos nuevos (y, poco a poco, del histórico). Pocas
-    peticiones por ejecución (cuota gratuita de Gemini, coste de los de pago)."""
+def _clasificar_casos(con, log):
+    """La IA juzga los casos nuevos, y los recientes con noticias nuevas (clasificador.py): si
+    son corrupción en España, el tipo de noticia, la fase y los partidos. De eso salen la
+    gravedad del índice y el panel de partidos. Antes de los resúmenes: así no se redacta el
+    titular de una opinión."""
     if not partidos.disponible():
         return
     try:
-        partidos.clasificar_pendientes(con, max_peticiones=int(config.get("PARTIDOS_PETICIONES", 4)), log=log)
+        clasificador.clasificar_pendientes(con, max_peticiones=int(config.get("CLASIFICADOR_PETICIONES", 4)), log=log)
     except Exception:
-        log("Partidos: error\n" + traceback.format_exc())
+        log("Clasificador: error\n" + traceback.format_exc())
     # Resumen propio de los casos recientes (sección de últimas noticias), con el mismo modelo
     try:
         resumenes.resumir_pendientes(con, max_peticiones=int(config.get("RESUMENES_PETICIONES", 2)), log=log)

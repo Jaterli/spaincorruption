@@ -104,11 +104,11 @@ def pendientes(con, dias=DIAS):
     """Casos de la sección sin titular revisado, o que se han agravado desde que se redactó."""
     filas = con.execute("""
         WITH recientes AS (
-            SELECT DISTINCT historia FROM noticias WHERE relevante AND fecha >= current_date - %s::int
+            SELECT DISTINCT historia FROM noticias_eval WHERE relevante AND fecha >= current_date - %s::int
         )
         SELECT n.historia, n.titulo, n.fecha, n.gravedad, n.fase, n.medio, r.gravedad AS gravedad_resumen,
                r.historia IS NOT NULL AND r.revisado IS NOT TRUE AS sin_revisar
-        FROM noticias n JOIN recientes USING (historia)
+        FROM noticias_eval n JOIN recientes USING (historia)
         LEFT JOIN casos_resumen r USING (historia)
         WHERE n.relevante
         ORDER BY n.historia, n.gravedad DESC, n.fecha""", [dias]).fetchall()

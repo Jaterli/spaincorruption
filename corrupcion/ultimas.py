@@ -22,9 +22,9 @@ def url_caso(c):
 def casos(con, orden="recientes", limite=60, dias=DIAS):
     filas = con.execute(f"""
         WITH recientes AS (
-            SELECT DISTINCT historia FROM noticias WHERE relevante AND fecha >= current_date - %(dias)s::int
+            SELECT DISTINCT historia FROM noticias_eval WHERE relevante AND fecha >= current_date - %(dias)s::int
         ), n AS (
-            SELECT n.* FROM noticias n JOIN recientes USING (historia) WHERE n.relevante
+            SELECT n.* FROM noticias_eval n JOIN recientes USING (historia) WHERE n.relevante
         ), c AS (
             SELECT historia, MAX(gravedad) AS gravedad, MIN(fecha) AS primera, MAX(fecha) AS ultima,
                    COUNT(*)::int AS noticias, COUNT(DISTINCT medio)::int AS medios
@@ -41,7 +41,7 @@ def casos(con, orden="recientes", limite=60, dias=DIAS):
         SELECT pg.id, r.resumen, c.gravedad, c.primera, c.ultima, c.noticias,
                c.medios, f.fase, COALESCE(p.partidos, '{{}}') AS partidos, e.lista AS enlaces
         FROM c JOIN casos_resumen r USING (historia) JOIN fase f USING (historia)
-        JOIN enlaces e USING (historia) JOIN pg USING (historia) LEFT JOIN casos_partido p USING (historia)
+        JOIN enlaces e USING (historia) JOIN pg USING (historia) LEFT JOIN (SELECT historia, partidos FROM casos_ia WHERE es AND tipo = 'hecho') p USING (historia)
         WHERE (c.gravedad >= %(grav)s OR c.medios >= %(medios)s) AND NOT pg.oculto
           AND r.revisado  -- solo lo que ha pasado la revisión
         ORDER BY {ORDEN[orden]}, c.historia
