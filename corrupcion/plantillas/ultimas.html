@@ -21,7 +21,6 @@
 
 {% block contenido %}
 <main class="max-w-[820px]">
-  <a href="/" class="mb-[18px] inline-block text-sm no-underline">← {{ nombre }}</a>
   <h1 class="mb-1 text-[28px] font-bold tracking-tight">Últimas noticias de corrupción</h1>
   <p class="mb-3 text-texto-2">Los casos de corrupción que ha publicado la prensa española en los últimos 7 días, resumidos con nuestras palabras y con enlace a la noticia de cada medio. Se actualiza cada 15 minutos{% if actualizado %}; la noticia más reciente es del {{ actualizado|fecha_larga }}{% endif %}.</p>
 

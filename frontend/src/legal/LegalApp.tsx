@@ -8,7 +8,6 @@ export function LegalApp({ pagina }: { pagina: PaginaLegal }) {
   return (
     <Pagina>
       <main className="max-w-[760px] [&_li]:mb-1 [&_li]:leading-relaxed [&_p]:mb-3 [&_p]:leading-relaxed [&_ul]:mb-3 [&_ul]:list-disc [&_ul]:pl-[1.2em]">
-        <a href="/" className="mb-[18px] inline-block text-sm no-underline">← Índice de corrupción en España</a>
         <h1 className="mb-1.5 text-[28px] font-bold tracking-tight">{t.titulo}</h1>
         <p className="!mb-7 text-texto-2">{t.resumen} Última actualización: {ACTUALIZADO}.</p>
         {t.secciones.map(([h, cuerpo]) => (

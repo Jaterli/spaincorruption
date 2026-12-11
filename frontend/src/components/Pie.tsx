@@ -1,3 +1,5 @@
+import { Menu, type Seccion } from "./Menu";
+
 const LEGALES = [["aviso-legal", "Aviso legal"], ["privacidad", "Privacidad"], ["cookies", "Cookies"]] as const;
 export type PaginaLegal = (typeof LEGALES)[number][0];
 
@@ -32,7 +34,10 @@ export function Pie({ actual }: { actual?: PaginaLegal }) {
   );
 }
 
-/** Contenedor común de todas las páginas */
-export const Pagina = ({ children }: { children: React.ReactNode }) => (
-  <div className="mx-auto min-h-screen max-w-[1180px] bg-superficie-0 px-[clamp(16px,4vw,48px)] pt-7 pb-16">{children}</div>
+/** Contenedor común de todas las páginas, con el menú arriba (seccion = la página actual) */
+export const Pagina = ({ seccion, children }: { seccion?: Seccion; children: React.ReactNode }) => (
+  <div className="mx-auto min-h-screen max-w-[1180px] bg-superficie-0 px-[clamp(16px,4vw,48px)] pt-5 pb-16">
+    <Menu actual={seccion} />
+    {children}
+  </div>
 );

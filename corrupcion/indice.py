@@ -241,3 +241,96 @@ def por_medio(con, minimo=300):
             "delta": round(100 * (obs - esp), 1), "margen": round(margen, 1)}
     lista = sorted(medios.values(), key=lambda m: -m["noticias"])
     return {"minimo": minimo, "partidos": partidos, "medios": lista}
+
+
+# --- Página /partidos/ -----------------------------------------------------------------------
+# Solo hechos (pasos judiciales, policiales, fiscales...) clasificados por la IA: ni acusaciones
+# ni opiniones. Mismas noticias que el índice (GKG, que es el que tiene denominador).
+# Grupos de fase, de menos a más avanzada; «cerrado» = absolución o archivo
+GRUPOS_FASE = {
+    "ninguna": "indicios", "sospecha": "indicios", "denuncia": "indicios", "investigacion": "investigacion",
+    "imputacion": "imputacion", "procesamiento": "imputacion", "juicio": "juicio",
+    "condena": "condena", "firme": "condena", "absolucion": "cerrado", "archivo": "cerrado",
+}
+ORDEN_FASES = ["indicios", "investigacion", "imputacion", "juicio", "condena", "cerrado"]
+
+_HECHOS = """
+    SELECT to_char(n.fecha, 'YYYY-MM') AS mes, n.historia, i.fase, i.partidos
+    FROM noticias n JOIN casos_ia i USING (historia)
+    WHERE n.relevante AND n.fuente = 'gkg' AND i.es AND i.tipo = 'hecho'
+    GROUP BY 1, 2, 3, 4"""
+
+
+def partidos_detalle(con):
+    """Todo lo de la página de partidos, en una sola lectura de los hechos:
+      serie      por mes: hechos, titulares del GKG y casos con cada partido
+      fases      por partido: casos (distintos) en cada grupo de fase
+      gobiernos  por Gobierno: hechos y casos con cada partido
+      partidos   por partido: casos y acusaciones políticas recibidas (página /acusaciones/)"""
+    from collections import Counter, defaultdict
+    from . import acusaciones
+    from .gobiernos import GOBIERNOS, gobierno_del_mes
+
+    titulares = _titulares(con, "mes")
+    meses = defaultdict(lambda: {"hechos": 0, "partidos": Counter()})
+    casos = {}
+    gob = defaultdict(lambda: {"hechos": set(), "partidos": defaultdict(set)})
+    for f in con.execute(_HECHOS):
+        m = meses[f["mes"]]
+        m["hechos"] += 1
+        m["partidos"].update(f["partidos"])
+        casos[f["historia"]] = (f["fase"], f["partidos"])
+        g = gobierno_del_mes(f["mes"])
+        if g:
+            gob[g["nombre"]]["hechos"].add(f["historia"])
+            for p in f["partidos"]:
+                gob[g["nombre"]]["partidos"][p].add(f["historia"])
+    fases = defaultdict(Counter)
+    por_partido = Counter()
+    for fase, partidos in casos.values():
+        for p in partidos:
+            fases[p][GRUPOS_FASE.get(fase, "indicios")] += 1
+            por_partido[p] += 1
+    hoy = date.today().strftime("%Y-%m")
+    recibidas = acusaciones.resumen(con)["recibidas"]
+    return {
+        "serie": [{"periodo": p, "titulares": titulares.get(p), "hechos": meses[p]["hechos"],
+                   "partidos": dict(meses[p]["partidos"]), "parcial": p >= hoy} for p in sorted(meses)],
+        "orden_fases": ORDEN_FASES,
+        "fases": {p: dict(c) for p, c in fases.items()},
+        "gobiernos": [{"nombre": g["nombre"], "partidos": g["partidos"], "desde": g["desde"], "hasta": g["hasta"],
+                       "hechos": len(gob[g["nombre"]]["hechos"]),
+                       "casos": {p: len(s) for p, s in gob[g["nombre"]]["partidos"].items()}}
+                      for g in GOBIERNOS if g["nombre"] in gob],
+        "partidos": [{"partido": p, "casos": n, "acusaciones": recibidas.get(p, 0)} for p, n in por_partido.most_common()],
+        "total_hechos": len(casos),
+    }
+
+
+ORDEN_CASOS = {"difundidos": "k.medios DESC, k.ultima DESC", "recientes": "k.ultima DESC, k.medios DESC",
+               "graves": "c.gravedad DESC, k.medios DESC, k.ultima DESC"}
+
+
+def casos_de_partido(con, partido, orden="difundidos", anio=None, desde=0, limite=20):
+    """Casos (hechos) con el partido implicado: un titular por caso, con su fase y cuántos
+    medios lo publicaron"""
+    filtro, args = "", {"p": partido, "desde": desde, "limite": limite}
+    if anio:
+        filtro = "AND extract(year FROM n.fecha) = %(anio)s"
+        args["anio"] = anio
+    return con.execute(f"""
+        WITH n AS (
+            SELECT n.* FROM noticias_eval n JOIN casos_ia i USING (historia)
+            WHERE n.relevante AND n.fuente = 'gkg' AND i.es AND i.tipo = 'hecho' AND %(p)s = ANY(i.partidos) {filtro}
+        ), c AS (
+            SELECT DISTINCT ON (historia) historia, titulo, url, medio, fecha, fase, gravedad, partidos
+            FROM n ORDER BY historia, gravedad DESC, fecha, id
+        ), k AS (
+            SELECT historia, COUNT(DISTINCT medio)::int AS medios, MIN(fecha) AS primera, MAX(fecha) AS ultima
+            FROM n GROUP BY historia
+        )
+        SELECT c.titulo, c.url, c.medio, c.fase, c.gravedad, c.partidos, k.medios, k.primera, k.ultima,
+               COUNT(*) OVER ()::int AS total
+        FROM c JOIN k USING (historia)
+        ORDER BY {ORDEN_CASOS[orden]}, c.historia
+        LIMIT %(limite)s OFFSET %(desde)s""", args).fetchall()

@@ -53,7 +53,7 @@ def ultimas(casos, orden, sitio):
                             for i, c in enumerate(casos[:30], 1)],
     }
     return entorno.get_template("ultimas.html").render(
-        casos=casos, orden=orden, url=url, sitio=sitio, nombre=NOMBRE, estilos=_recursos(),
+        casos=casos, orden=orden, url=url, sitio=sitio, nombre=NOMBRE, estilos=_recursos(), seccion="/ultimas-noticias/",
         jsonld=json.dumps(jsonld, ensure_ascii=False).replace("</", "<\\/"),
         actualizado=max((c["ultima"] for c in casos), default=None),
     )

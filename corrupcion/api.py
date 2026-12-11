@@ -171,6 +171,23 @@ def noticias(periodo: str | None = None, min_gravedad: float = 1, q: str | None 
 SITIO = "https://spaincorruption.jaterli.com"
 
 
+# ---------- Página de partidos ----------
+@app.get("/api/partidos/detalle")
+def api_partidos_detalle():
+    with conexion() as con:
+        return indice.partidos_detalle(con)
+
+
+@app.get("/api/partidos/casos")
+def api_partidos_casos(partido: str = Query(..., max_length=30),
+                       orden: str = Query("difundidos", pattern="^(difundidos|recientes|graves)$"),
+                       anio: int | None = Query(None, ge=2000, le=2100),
+                       desde: int = Query(0, ge=0, le=100_000), limite: int = Query(20, ge=1, le=100)):
+    with conexion() as con:
+        filas = [dict(f) for f in indice.casos_de_partido(con, partido, orden, anio, desde, limite)]
+    return {"total": filas[0]["total"] if filas else 0, "casos": filas}
+
+
 # ---------- Quién acusa a quién ----------
 @app.get("/api/acusaciones")
 def api_acusaciones(anio: int | None = Query(None, ge=2000, le=2100), solo_nombrados: bool = False):
@@ -246,7 +263,7 @@ def sitemap():
         ultima = leer_meta(con, "ultima_actualizacion")
     hoy = (ultima or "")[:10]
     entradas = [("/", hoy, "daily", "1.0"), ("/ultimas-noticias/", hoy, "hourly", "0.9"),
-                ("/acusaciones/", hoy, "daily", "0.8")] + \
+                ("/partidos/", hoy, "daily", "0.8"), ("/acusaciones/", hoy, "daily", "0.8")] + \
         [(r, f, "yearly", "0.3") for r, f in LEGALES.items()]
     urls = "".join(
         f"<url><loc>{SITIO}{ruta}</loc>{f'<lastmod>{fecha}</lastmod>' if fecha else ''}"

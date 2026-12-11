@@ -74,7 +74,7 @@ export function App() {
 
   return (
     <TooltipProvider>
-      <Pagina>
+      <Pagina seccion="/">
         <Cabecera estado={datos?.estado ?? null} />
         <Filtros granularidad={granularidad} fuente={fuente}
           onGranularidad={(g) => { setGranularidad(g); setPeriodo(null); }} onFuente={setFuente} />

@@ -6,12 +6,15 @@ import { colorPartido, nombrePartido, teñido } from "../lib/partidos";
 import type { AnioPartidos } from "../lib/tipos";
 import { PANELES } from "./textos";
 
+/** En la portada, solo los que más aparecen: el detalle está en /partidos/ */
+const EN_PORTADA = 4;
+
 /** Años cerrados y partidos con al menos 20 casos, de más a menos */
 function preparar(partidos: AnioPartidos[]) {
   const anios = partidos.filter((a) => !a.parcial && a.clasificados > 0);
   const totales: Record<string, number> = {};
   for (const a of anios) for (const [p, n] of Object.entries(a.partidos)) totales[p] = (totales[p] ?? 0) + n;
-  const lista = Object.keys(totales).filter((p) => totales[p] >= 20).sort((a, b) => totales[b] - totales[a]);
+  const lista = Object.keys(totales).filter((p) => totales[p] >= 20).sort((a, b) => totales[b] - totales[a]).slice(0, EN_PORTADA);
   return { anios, lista };
 }
 
@@ -30,6 +33,7 @@ export function PartidosPanel({ partidos }: { partidos: AnioPartidos[] }) {
   const maxY = Math.max(...lista.flatMap((p) => datos(p).map((d) => d.pct)));
   return (
     <Panel id="panel-partidos" titulo={PANELES.partidos.titulo} nota={PANELES.partidos.nota}
+      accion={<a href="/partidos/" className="text-[13px]">Más sobre los partidos →</a>}
       tabla={() => (
         <Tabla cabeceras={["Año", "Casos", ...lista.map(nombrePartido)]}
           filas={[...anios].reverse().map((a) => [a.periodo, num(a.clasificados),

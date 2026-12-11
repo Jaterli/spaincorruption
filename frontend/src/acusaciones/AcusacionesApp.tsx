@@ -75,9 +75,8 @@ export function AcusacionesApp() {
 
   return (
     <TooltipProvider>
-      <Pagina>
+      <Pagina seccion="/acusaciones/">
         <header className="mb-5 max-w-[820px]">
-          <a href="/" className="mb-[18px] inline-block text-sm no-underline">← Índice de corrupción en España</a>
           <h1 className="mb-2 text-[28px] font-bold tracking-tight">{TEXTOS.titulo}</h1>
           <p className="text-texto-2">{TEXTOS.entradilla}</p>
         </header>
