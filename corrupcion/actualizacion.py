@@ -23,7 +23,7 @@ import time
 import traceback
 from datetime import date, datetime, timedelta, timezone
 
-from . import clasificador, config, historias, partidos, puntuacion, resumenes
+from . import acusaciones, clasificador, config, historias, partidos, puntuacion, resumenes
 from .db import (conexion, guardar_anuales, guardar_fichero_gkg, guardar_meta, insertar_noticias,
                  leer_meta, recalcular_serie_gkg)
 from .fuentes import cgpj, gdelt, gkg, guardian, indices, rss
@@ -171,6 +171,11 @@ def _clasificar_casos(con, log):
         clasificador.clasificar_pendientes(con, max_peticiones=int(config.get("CLASIFICADOR_PETICIONES", 4)), log=log)
     except Exception:
         log("Clasificador: error\n" + traceback.format_exc())
+    # Quién acusa a quién, en las acusaciones recién clasificadas (página /acusaciones/)
+    try:
+        acusaciones.clasificar_pendientes(con, max_peticiones=int(config.get("ACUSACIONES_PETICIONES", 2)), log=log)
+    except Exception:
+        log("Acusaciones: error\n" + traceback.format_exc())
     # Resumen propio de los casos recientes (sección de últimas noticias), con el mismo modelo
     try:
         resumenes.resumir_pendientes(con, max_peticiones=int(config.get("RESUMENES_PETICIONES", 2)), log=log)

@@ -5,7 +5,7 @@ from fastapi import FastAPI, Query, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import actualizacion, config, indice, ultimas
+from . import acusaciones, actualizacion, config, indice, ultimas
 from . import paginas
 from .config import RAIZ
 from .db import cerrar, conexion, leer_meta
@@ -161,6 +161,28 @@ def noticias(periodo: str | None = None, min_gravedad: float = 1, q: str | None 
 SITIO = "https://spaincorruption.jaterli.com"
 
 
+# ---------- Quién acusa a quién ----------
+@app.get("/api/acusaciones")
+def api_acusaciones(anio: int | None = Query(None, ge=2000, le=2100), solo_nombrados: bool = False):
+    """Matriz origen → destino de las acusaciones políticas de corrupción, totales y acusadores"""
+    with conexion() as con:
+        return acusaciones.resumen(con, anio, solo_nombrados)
+
+
+@app.get("/api/acusaciones/serie")
+def api_acusaciones_serie(solo_nombrados: bool = False):
+    with conexion() as con:
+        return acusaciones.serie(con, solo_nombrados)
+
+
+@app.get("/api/acusaciones/casos")
+def api_acusaciones_casos(origen: str | None = Query(None, max_length=30), destino: str | None = Query(None, max_length=30),
+                          anio: int | None = Query(None, ge=2000, le=2100), solo_nombrados: bool = False,
+                          desde: int = Query(0, ge=0, le=100_000), limite: int = Query(20, ge=1, le=100)):
+    with conexion() as con:
+        return acusaciones.lista_casos(con, origen, destino, anio, solo_nombrados, desde, limite)
+
+
 # ---------- Últimas noticias ----------
 @app.get("/api/ultimas")
 def api_ultimas(orden: str = Query("recientes", pattern="^(recientes|difundidos)$"), limite: int = Query(60, ge=1, le=200)):
@@ -213,7 +235,8 @@ def sitemap():
     with conexion() as con:
         ultima = leer_meta(con, "ultima_actualizacion")
     hoy = (ultima or "")[:10]
-    entradas = [("/", hoy, "daily", "1.0"), ("/ultimas-noticias/", hoy, "hourly", "0.9")] + \
+    entradas = [("/", hoy, "daily", "1.0"), ("/ultimas-noticias/", hoy, "hourly", "0.9"),
+                ("/acusaciones/", hoy, "daily", "0.8")] + \
         [(r, f, "yearly", "0.3") for r, f in LEGALES.items()]
     urls = "".join(
         f"<url><loc>{SITIO}{ruta}</loc>{f'<lastmod>{fecha}</lastmod>' if fecha else ''}"

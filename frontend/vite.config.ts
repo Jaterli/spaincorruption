@@ -11,7 +11,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 
 /** Página a la que corresponde un HTML de entrada */
 function paginaDe(ruta: string): PaginaSeo {
-  const m = ruta.replace(/\\/g, "/").match(/\/(aviso-legal|privacidad|cookies)\/index\.html$/);
+  const m = ruta.replace(/\\/g, "/").match(/\/(aviso-legal|privacidad|cookies|acusaciones)\/index\.html$/);
   return (m?.[1] as PaginaSeo) ?? "index";
 }
 
@@ -57,7 +57,7 @@ function seo(): Plugin {
   };
 }
 
-// Una entrada por página (como isbtccheap): la portada y las tres legales.
+// Una entrada por página (como isbtccheap): la portada, quién acusa a quién y las tres legales.
 // La compilación va a ../web, la carpeta que sirve FastAPI (corrupcion/api.py).
 // La segunda pasada (--ssr) genera el renderizador que usa scripts/prerender.mjs
 export default defineConfig(({ isSsrBuild }) => ({
@@ -73,6 +73,7 @@ export default defineConfig(({ isSsrBuild }) => ({
             "aviso-legal": resolve(aqui, "aviso-legal/index.html"),
             privacidad: resolve(aqui, "privacidad/index.html"),
             cookies: resolve(aqui, "cookies/index.html"),
+            acusaciones: resolve(aqui, "acusaciones/index.html"),
           },
         },
       },

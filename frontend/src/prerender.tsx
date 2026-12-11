@@ -5,10 +5,12 @@
  */
 import { StrictMode } from "react";
 import { renderToString } from "react-dom/server";
+import { AcusacionesApp } from "./acusaciones/AcusacionesApp";
 import { App } from "./App";
 import type { PaginaLegal } from "./components/Pie";
 import { LegalApp } from "./legal/LegalApp";
 
-export function renderizar(pagina: "index" | PaginaLegal) {
-  return renderToString(<StrictMode>{pagina === "index" ? <App /> : <LegalApp pagina={pagina} />}</StrictMode>);
+export function renderizar(pagina: "index" | "acusaciones" | PaginaLegal) {
+  const contenido = pagina === "index" ? <App /> : pagina === "acusaciones" ? <AcusacionesApp /> : <LegalApp pagina={pagina} />;
+  return renderToString(<StrictMode>{contenido}</StrictMode>);
 }

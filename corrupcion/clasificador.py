@@ -158,10 +158,17 @@ def _guardar(con, lote, resultados, modelo):
 
 def clasificar_pendientes(con, max_peticiones=None, paralelo=None, log=print):
     """Clasifica los casos pendientes, `paralelo` lotes a la vez. Lo que falle queda pendiente."""
-    casos = pendientes(con)
+    return procesar_lotes(con, pendientes(con), clasificar_lote, _guardar, "Clasificación", LOTE,
+                          max_peticiones, paralelo, log)
+
+
+def procesar_lotes(con, casos, fn_lote, fn_guardar, etiqueta, tam, max_peticiones=None, paralelo=None, log=print):
+    """Pide al modelo `fn_lote(lote)` para los casos, de `tam` en `tam` y `paralelo` lotes a la
+    vez, con 3 intentos por lote, y guarda cada respuesta con `fn_guardar(con, lote, res, modelo)`.
+    Lo que falle queda pendiente; si se agota la cuota, para. Devuelve cuántos casos guardó."""
     if not casos:
         return 0
-    lotes = [casos[k:k + LOTE] for k in range(0, len(casos), LOTE)]
+    lotes = [casos[k:k + tam] for k in range(0, len(casos), tam)]
     if max_peticiones is not None:
         lotes = lotes[:max_peticiones]
     paralelo = max(1, int(paralelo or config.get("PARTIDOS_PARALELO", 1)))
@@ -173,10 +180,10 @@ def clasificar_pendientes(con, max_peticiones=None, paralelo=None, log=print):
             return lote, None
         for intento in range(3):
             try:
-                return lote, clasificar_lote(lote)
+                return lote, fn_lote(lote)
             except CuotaAgotada:
                 raise
-            except Exception as e:  # JSON incompleto, se agotan los tokens, red...
+            except Exception:  # JSON incompleto, se agotan los tokens, red...
                 if intento == 2:
                     raise
                 time.sleep(10 * (intento + 1))
@@ -187,16 +194,16 @@ def clasificar_pendientes(con, max_peticiones=None, paralelo=None, log=print):
             try:
                 lote, res = futuro.result()
             except CuotaAgotada as e:
-                log(f"Clasificación: cuota de {modelo} agotada ({e})")
+                log(f"{etiqueta}: cuota de {modelo} agotada ({e})")
                 parar.set()
                 continue
             except Exception as e:
-                log(f"Clasificación: lote fallido ({e}); queda pendiente")
+                log(f"{etiqueta}: lote fallido ({e}); queda pendiente")
                 continue
             if res:
-                _guardar(con, lote, res, modelo)
+                fn_guardar(con, lote, res, modelo)
                 hechos += len(lote)
             if n % 20 == 0:
-                log(f"  clasificación: {hechos}/{len(casos)} casos")
-    log(f"Clasificación: {hechos} casos clasificados con {modelo}, {len(casos) - hechos} pendientes")
+                log(f"  {etiqueta.lower()}: {hechos}/{len(casos)} casos")
+    log(f"{etiqueta}: {hechos} casos clasificados con {modelo}, {len(casos) - hechos} pendientes")
     return hechos

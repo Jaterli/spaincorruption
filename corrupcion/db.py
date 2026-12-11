@@ -97,6 +97,19 @@ CREATE TABLE IF NOT EXISTS casos_ia (
     clasificado TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Quién acusa a quién en las acusaciones políticas (acusaciones.py): acusadores =
+-- [{quien, partido, via}], origen = sus partidos, destino = partidos acusados.
+-- ultima = la de casos_ia al analizarlo (si el caso se reclasifica, se vuelve a analizar)
+CREATE TABLE IF NOT EXISTS casos_acusacion (
+    historia    TEXT PRIMARY KEY,
+    acusadores  JSONB NOT NULL DEFAULT '[]',
+    origen      TEXT[] NOT NULL DEFAULT '{}',
+    destino     TEXT[] NOT NULL DEFAULT '{}',
+    modelo      TEXT NOT NULL,
+    ultima      DATE,
+    clasificado TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Noticias tal como cuentan en el índice: las reglas (puntuacion.py) deciden qué titulares
 -- hablan de corrupción y la IA (casos_ia) juzga el caso. Cuentan los hechos (gravedad por la
 -- fase, +1 por alto cargo y +1 por millones, como en las reglas) y las acusaciones políticas

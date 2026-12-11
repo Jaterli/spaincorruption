@@ -15,7 +15,7 @@ export const PANELES = {
   },
   partidos: {
     titulo: "Partidos implicados en los casos",
-    nota: <>Porcentaje de los casos de corrupción de cada año cuyos titulares presentan como <strong>implicado</strong> a cada partido: el de las personas o instituciones investigadas, acusadas ante un juez o condenadas, no el que denuncia. Solo cuentan los hechos (investigaciones, juicios, condenas…), no las acusaciones entre políticos ni las opiniones. Un caso puede implicar a varios partidos, y en la mayoría no se nombra ninguno. Lo clasifica una IA (GLM-5.3 Flash) leyendo los titulares de cada caso. Mide presencia en las noticias, no culpabilidad: un partido que gobierna más instituciones tiene más ocasiones de aparecer. Todos los gráficos usan la misma escala.</>,
+    nota: <>Porcentaje de los casos de corrupción de cada año cuyos titulares presentan como <strong>implicado</strong> a cada partido: el de las personas o instituciones investigadas, acusadas ante un juez o condenadas, no el que denuncia. Solo cuentan los hechos (investigaciones, juicios, condenas…), no las acusaciones entre políticos (están en <a href="/acusaciones/">quién acusa a quién</a>) ni las opiniones. Un caso puede implicar a varios partidos, y en la mayoría no se nombra ninguno. Lo clasifica una IA (GLM-5.3 Flash) leyendo los titulares de cada caso. Mide presencia en las noticias, no culpabilidad: un partido que gobierna más instituciones tiene más ocasiones de aparecer. Todos los gráficos usan la misma escala.</>,
     alto: 520,
   },
   medios: {

@@ -6,7 +6,7 @@ export const SITIO = "https://spaincorruption.jaterli.com";
 export const NOMBRE = "Índice de corrupción en España";
 export const AUTOR = { nombre: "Jaime Terciado Lirola", url: "https://jaterli.com" };
 
-export type PaginaSeo = "index" | "aviso-legal" | "privacidad" | "cookies";
+export type PaginaSeo = "index" | "acusaciones" | "aviso-legal" | "privacidad" | "cookies";
 
 interface Meta { titulo: string; descripcion: string; ruta: string }
 
@@ -15,6 +15,11 @@ export const META: Record<PaginaSeo, Meta> = {
     titulo: "Índice de corrupción en España: casos, partidos y medios desde 2019",
     descripcion: "Cuánta corrupción publica la prensa española cada mes: índice histórico desde 2019, gravedad de los casos, partidos implicados, enfoque de cada medio y comparación con los datos del CGPJ. Se actualiza cada día.",
     ruta: "/",
+  },
+  acusaciones: {
+    titulo: `Quién acusa a quién de corrupción · ${NOMBRE}`,
+    descripcion: "Las acusaciones de corrupción entre partidos en la prensa española desde 2019: quién acusa, a qué partido, cuánto y cuándo. Matriz por partido de origen y destino, evolución mensual y principales acusadores.",
+    ruta: "/acusaciones/",
   },
   "aviso-legal": {
     titulo: `Aviso legal · ${NOMBRE}`,
