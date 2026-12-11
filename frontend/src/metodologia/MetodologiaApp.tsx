@@ -47,7 +47,7 @@ export function MetodologiaApp() {
         </Seccion>
 
         <Seccion id="precision" titulo="Precisión de la clasificación con IA">
-          <div className="overflow-x-auto">
+          <div className="desliza">
             <table className="max-w-[720px]">
               <thead><tr><th>Qué se mide</th><th className="text-right">IA</th><th className="text-right">Reglas por palabras clave</th></tr></thead>
               <tbody>

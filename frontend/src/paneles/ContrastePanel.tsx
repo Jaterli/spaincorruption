@@ -31,7 +31,7 @@ export function ContrastePanel({ filas }: { filas: FilaContraste[] }) {
           filas={[...filas].reverse().map((d) => [d.periodo, num(d.indice, 1), num(d.procesados), num(d.condenas),
             num(d.absoluciones), num(d.ipc), num(d.wgi, 1)])} />
       )}>
-      <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-x-7 gap-y-5">
+      <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-x-7 gap-y-5">
         {GRAFICOS.map(([campo, titulo, detalle, filasTip]) => (
           <div key={campo}>
             <h3 className="mb-1.5 text-[13px] font-semibold text-texto-2">{titulo}</h3>

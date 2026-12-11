@@ -79,3 +79,12 @@
   .grafico text.etiqueta { @apply fill-texto font-semibold; }
   .grafico .zona { @apply cursor-pointer fill-transparent outline-none focus-visible:stroke-serie focus-visible:stroke-2; }
 }
+
+/*
+ * Tablas anchas en pantallas pequeñas: se deslizan dentro de su recuadro y la primera
+ * columna (el nombre de la fila) se queda fija para no perder de qué es cada fila
+ */
+@layer components {
+  .desliza { @apply overflow-x-auto; }
+  .desliza th:first-child, .desliza td:first-child { @apply sticky left-0 z-[1] bg-superficie-1; }
+}

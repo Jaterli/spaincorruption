@@ -161,7 +161,7 @@ function EvolucionPanel({ serie }: { serie: Mes[] }) {
         <Tabla cabeceras={["Mes", ...pares.map((k) => k.split("|").map(nombrePartido).join(" → "))]}
           filas={[...meses].reverse().map((m) => [m.periodo, ...pares.map((k) => num(m.pares[k] ?? 0))])} />
       )}>
-      <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-x-6 gap-y-3.5">
+      <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-x-6 gap-y-3.5">
         {pares.map((k) => {
           const [o, d] = k.split("|");
           return (
@@ -186,7 +186,7 @@ function AcusadoresPanel({ r }: { r: Resumen }) {
   return (
     <Panel id="acusadores" titulo={TEXTOS.acusadores.titulo} nota={TEXTOS.acusadores.nota}>
       {lista.length ? (
-        <div className="max-h-[460px] overflow-auto">
+        <div className="desliza max-h-[460px] overflow-auto">
           <table>
             <thead>
               <tr><th>Quién</th><th>Partido</th><th>Cómo se sabe</th><th className="text-right">Casos</th><th>A quién acusa sobre todo</th></tr>

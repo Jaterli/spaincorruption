@@ -35,7 +35,7 @@ export function Matriz({ filas, columnas, valor, totalFila, totalColumna, etique
       : {};
   };
   return (
-    <div className="overflow-x-auto">
+    <div className="desliza">
       <table className="!w-auto border-separate border-spacing-[2px] text-[13px]">
         <thead>
           <tr>

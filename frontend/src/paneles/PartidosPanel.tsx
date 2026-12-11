@@ -40,7 +40,7 @@ export function PartidosPanel({ partidos }: { partidos: AnioPartidos[] }) {
             ...lista.map((p) => `${num(a.partidos[p] ?? 0)} (${num((100 * (a.partidos[p] ?? 0)) / a.clasificados, 1)} %)`)])} />
       )}>
       {hechos < casos && <Aviso>Clasificación en curso: {num((100 * hechos) / casos)} % de los casos revisados. Las cifras pueden cambiar.</Aviso>}
-      <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-x-6 gap-y-3.5">
+      <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-x-6 gap-y-3.5">
         {lista.map((p) => (
           <div key={p} style={teñido(p)}>
             <h3 className="mb-0.5 text-[13px] font-semibold text-texto-2"><MarcaPartido partido={p} />{nombrePartido(p)}</h3>

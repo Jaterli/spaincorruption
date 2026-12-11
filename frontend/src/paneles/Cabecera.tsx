@@ -48,8 +48,8 @@ export function Filtros({ granularidad, fuente, onGranularidad, onFuente }: Filt
   );
 }
 
-export const Campo = ({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) => (
-  <label className="flex flex-col gap-1 text-xs text-texto-2">{etiqueta}{children}</label>
+export const Campo = ({ etiqueta, children, className = "" }: { etiqueta: string; children: React.ReactNode; className?: string }) => (
+  <label className={`flex flex-col gap-1 text-xs text-texto-2 ${className}`}>{etiqueta}{children}</label>
 );
 
 /** Cifras clave sobre los paneles */
@@ -63,10 +63,10 @@ export function Kpis({ resumen, serie, enCurso }: { resumen: Resumen; serie: Pun
     [resumen.desde && resumen.hasta ? `${resumen.desde.slice(0, 4)}–${resumen.hasta.slice(0, 4)}` : "–", "años cubiertos"],
   ];
   return (
-    <section className="mb-4 grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3">
+    <section className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(190px,1fr))]">
       {tarjetas.map(([v, l]) => (
         <div key={l} className="rounded-[10px] bg-superficie-1 px-4 py-3.5">
-          <div className="text-[28px]/tight font-[650] tabular-nums">{v}</div>
+          <div className="text-[22px]/tight font-[650] tabular-nums sm:text-[28px]/tight">{v}</div>
           <div className="text-xs text-texto-2">{l}</div>
         </div>
       ))}

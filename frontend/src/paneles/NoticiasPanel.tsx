@@ -71,17 +71,22 @@ export const NoticiasPanel = forwardRef<HTMLHeadingElement, Props>(function Noti
             <option value="difundidos">Más difundidos</option>
           </select>
         </Campo>
-        <Campo etiqueta="Buscar en el titular">
-          <input type="search" className="min-w-60" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="p. ej. ERE, Gürtel, Koldo" />
+        <Campo etiqueta="Buscar en el titular" className="w-full sm:w-auto">
+          <input type="search" className="w-full min-w-0 sm:w-auto sm:min-w-60" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="p. ej. ERE, Gürtel, Koldo" />
         </Campo>
       </div>
-      <table>
+      {/* Tabla en pantallas medianas y grandes; en móvil, una tarjeta por caso (la tabla no cabe) */}
+      <table className="hidden md:table">
         <thead><tr><th>Grav.</th><th>Fecha</th><th>Titular</th><th>Fase</th><th>Medios</th></tr></thead>
         <tbody>
           {!filas.length && !cargando && <tr><td colSpan={5}>No hay noticias con estos filtros.</td></tr>}
           {filas.map((n) => <Fila key={n.url} n={n} reciente={orden === "recientes"} />)}
         </tbody>
       </table>
+      <ul className="m-0 list-none p-0 md:hidden">
+        {!filas.length && !cargando && <li className="py-2 text-texto-2">No hay noticias con estos filtros.</li>}
+        {filas.map((n) => <Tarjeta key={n.url} n={n} reciente={orden === "recientes"} />)}
+      </ul>
       <div className="mt-4 flex flex-col items-center gap-2.5">
         {conTotal && <p className="m-0 text-[13px] text-texto-2" aria-live="polite">{num(filas.length)} de {num(total)} casos</p>}
         {quedan > 0 && (
@@ -94,19 +99,39 @@ export const NoticiasPanel = forwardRef<HTMLHeadingElement, Props>(function Noti
   );
 });
 
+/** Algunos medios meten el texto del artículo en el título de la página: se recorta */
+function recortar(t: string) {
+  const largo = t.length > 200;
+  return { largo, titulo: largo ? t.slice(0, 200).replace(/\s+\S*$/, "") + "…" : t };
+}
+
+const Gravedad = ({ n }: { n: Noticia }) => (
+  <span title={n.motivo ?? ""}
+    className={`inline-block min-w-[26px] rounded px-1 text-center font-semibold ${n.gravedad >= 8 ? "border border-texto bg-texto text-superficie-1" : "border border-eje"}`}>
+    {num(n.gravedad)}
+  </span>
+);
+
+function Tarjeta({ n, reciente }: { n: Noticia; reciente: boolean }) {
+  const { titulo } = recortar(n.titulo);
+  return (
+    <li className="border-b border-rejilla py-3 last:border-0">
+      <a href={n.url} target="_blank" rel="noopener noreferrer" className="font-semibold leading-snug">{titulo}</a>
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-texto-2">
+        <Gravedad n={n} />
+        <span className="tabular-nums">{reciente && n.ultima ? n.ultima : n.fecha}</span>
+        {n.fase && <span>{n.fase}</span>}
+        <span>{n.medio}{n.medios > 1 && ` y ${n.medios - 1} más`}</span>
+      </div>
+    </li>
+  );
+}
+
 function Fila({ n, reciente }: { n: Noticia; reciente: boolean }) {
-  // Algunos medios meten el texto del artículo en el título de la página: se recorta
-  const largo = n.titulo.length > 200;
-  const titulo = largo ? n.titulo.slice(0, 200).replace(/\s+\S*$/, "") + "…" : n.titulo;
-  const alta = n.gravedad >= 8;
+  const { largo, titulo } = recortar(n.titulo);
   return (
     <tr>
-      <td>
-        <span title={n.motivo ?? ""}
-          className={`inline-block min-w-[26px] rounded px-1 text-center font-semibold ${alta ? "border border-texto bg-texto text-superficie-1" : "border border-eje"}`}>
-          {num(n.gravedad)}
-        </span>
-      </td>
+      <td><Gravedad n={n} /></td>
       {/* En «más recientes», la fecha de la última noticia del caso (la que manda en el orden) */}
       <td className="whitespace-nowrap tabular-nums">{reciente && n.ultima ? n.ultima : n.fecha}</td>
       <td><a href={n.url} target="_blank" rel="noopener noreferrer" title={largo ? n.titulo : undefined}>{titulo}</a></td>

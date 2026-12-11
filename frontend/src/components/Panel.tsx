@@ -17,7 +17,7 @@ export function Panel({ titulo, id, nota, accion, tabla, children }: Props) {
   const [verTabla, setVerTabla] = useState(false);
   return (
     <section id={id} className="mb-4 rounded-xl bg-superficie-1 px-5 py-[18px]">
-      <div className="mb-1 flex items-baseline justify-between gap-3">
+      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 className="text-[17px] font-bold">{titulo}</h2>
         <div className="flex gap-4">
           {accion}
@@ -26,7 +26,7 @@ export function Panel({ titulo, id, nota, accion, tabla, children }: Props) {
       </div>
       {nota && <Nota>{nota}</Nota>}
       {children}
-      {tabla && verTabla && <div className="mt-2 max-h-80 overflow-auto">{tabla()}</div>}
+      {tabla && verTabla && <div className="desliza mt-2 max-h-80 overflow-auto">{tabla()}</div>}
     </section>
   );
 }

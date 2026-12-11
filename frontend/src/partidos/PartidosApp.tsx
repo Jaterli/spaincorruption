@@ -103,7 +103,7 @@ function EvolucionPanel({ d, lista }: { d: Detalle; lista: string[] }) {
         <Tabla cabeceras={["Periodo", "Casos (hechos)", ...lista.map(nombrePartido)]}
           filas={[...filas].reverse().map((m) => [m.periodo, num(m.hechos), ...lista.map((p) => num(m.partidos[p] ?? 0))])} />
       )}>
-      <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-x-6 gap-y-3.5">
+      <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-x-6 gap-y-3.5">
         {lista.map((p) => (
           <div key={p} style={teñido(p)}>
             <h3 className="mb-0.5 text-[13px] font-semibold text-texto-2"><MarcaPartido partido={p} />{nombrePartido(p)}</h3>
@@ -141,7 +141,7 @@ function AcusacionesPanel({ d, lista }: { d: Detalle; lista: string[] }) {
   const max = Math.max(1, ...filas.map((f) => f.acusaciones / (f.casos || 1)));
   return (
     <Panel id="acusaciones" titulo={TEXTOS.acusaciones.titulo} nota={TEXTOS.acusaciones.nota}>
-      <div className="overflow-x-auto">
+      <div className="desliza">
         <table>
           <thead>
             <tr><th>Partido</th><th className="text-right">Casos</th><th className="text-right">Acusaciones recibidas</th><th className="w-[45%]">Acusaciones por caso</th></tr>
@@ -173,7 +173,7 @@ function AcusacionesPanel({ d, lista }: { d: Detalle; lista: string[] }) {
 function GobiernosPanel({ d, lista }: { d: Detalle; lista: string[] }) {
   return (
     <Panel id="gobiernos" titulo={TEXTOS.gobiernos.titulo} nota={TEXTOS.gobiernos.nota}>
-      <div className="overflow-x-auto">
+      <div className="desliza">
         <table>
           <thead>
             <tr>

@@ -52,11 +52,11 @@
         <h2 class="my-1.5 text-[17px]/snug font-bold">{{ c.resumen }}</h2>
         <p class="m-0 text-[13px] text-texto-2">
           {{ "Lo publicó" if c.medios == 1 else "Lo publicaron" }}
-          {% for e in c.enlaces[:8] %}{% if not loop.first %}<span class="mx-1 text-eje" aria-hidden="true">·</span>{% endif %}<a href="{{ e.url }}" target="_blank" rel="noopener" class="text-texto-2">{{ e.medio }}</a>{% endfor %}
+          {% for e in c.enlaces[:8] %}{% if not loop.first %} <span class="text-eje" aria-hidden="true">·</span> {% endif %}<a href="{{ e.url }}" target="_blank" rel="noopener" class="text-texto-2">{{ e.medio }}</a>{% endfor %}
           {% if c.enlaces|length > 8 %}
           <details class="mt-1 inline-block">
             <summary class="cursor-pointer">y {{ c.enlaces|length - 8 }} medios más</summary>
-            {% for e in c.enlaces[8:] %}{% if not loop.first %}<span class="mx-1 text-eje" aria-hidden="true">·</span>{% endif %}<a href="{{ e.url }}" target="_blank" rel="noopener" class="text-texto-2">{{ e.medio }}</a>{% endfor %}
+            {% for e in c.enlaces[8:] %}{% if not loop.first %} <span class="text-eje" aria-hidden="true">·</span> {% endif %}<a href="{{ e.url }}" target="_blank" rel="noopener" class="text-texto-2">{{ e.medio }}</a>{% endfor %}
           </details>
           {% endif %}
         </p>

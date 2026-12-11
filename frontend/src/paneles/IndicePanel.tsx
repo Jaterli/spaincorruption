@@ -43,7 +43,7 @@ function Gobiernos({ gobiernos }: { gobiernos: Gobierno[] }) {
   return (
     <div className="mt-3.5">
       <h3 className="mb-2 text-[13px] font-semibold">Índice medio por Gobierno</h3>
-      <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-x-[18px] gap-y-1.5 p-0">
+      <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,230px),1fr))] gap-x-[18px] gap-y-1.5 p-0">
         {filas.map((g) => (
           <li key={g.nombre} className="grid grid-cols-[auto_1fr] items-baseline gap-x-2.5">
             <strong className="row-span-2 min-w-[2.2em] text-right text-xl tabular-nums">{num(g.indice)}</strong>

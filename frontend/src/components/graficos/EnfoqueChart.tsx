@@ -12,7 +12,10 @@ export function EnfoqueChart({ medios, alPulsar }: { medios: Medio[]; alPulsar?:
   const [ref, ancho] = useAncho<HTMLDivElement>();
   const tooltip = useTooltip();
   const W = Math.max(ancho, 320);
-  const m = { t: 34, r: 56, b: 10, l: Math.min(190, Math.max(120, W * 0.26)) };
+  // En pantallas estrechas: margen izquierdo menor, nombres de medio recortados y rótulos cortos
+  const estrecho = W < 480;
+  const m = { t: 34, r: estrecho ? 44 : 56, b: 10, l: estrecho ? 104 : Math.min(190, Math.max(120, W * 0.26)) };
+  const nombre = (s: string) => (estrecho && s.length > 17 ? s.slice(0, 16) + "…" : s);
   const H = m.t + medios.length * FILA + m.b;
   const ext = Math.max(10, Math.ceil(Math.max(...medios.map((d) => Math.abs(d.inclinacion) + d.margen)) / 10) * 10);
   const iw = W - m.l - m.r;
@@ -31,8 +34,8 @@ export function EnfoqueChart({ medios, alPulsar }: { medios: Medio[]; alPulsar?:
               <text x={x(v)} y={m.t - 10} textAnchor="middle">{v === 0 ? "0" : signo(v, 0)}</text>
             </g>
           ))}
-          <text x={m.l} y={12} className="etiqueta fill-psoe">← más sobre el PSOE</text>
-          <text x={W - m.r} y={12} textAnchor="end" className="etiqueta fill-pp">más sobre el PP →</text>
+          <text x={m.l} y={12} className="etiqueta fill-psoe">{estrecho ? "← PSOE" : "← más sobre el PSOE"}</text>
+          <text x={W - m.r} y={12} textAnchor="end" className="etiqueta fill-pp">{estrecho ? "PP →" : "más sobre el PP →"}</text>
 
           {medios.map((d, i) => {
             const y = m.t + i * FILA + FILA / 2;
@@ -47,7 +50,7 @@ export function EnfoqueChart({ medios, alPulsar }: { medios: Medio[]; alPulsar?:
               ]);
             return (
               <g key={d.medio}>
-                <text x={m.l - 10} y={y + 4} textAnchor="end" className="fill-texto text-xs">{d.medio}</text>
+                <text x={m.l - 10} y={y + 4} textAnchor="end" className="fill-texto text-xs">{nombre(d.medio)}</text>
                 <line x1={x(Math.max(-ext, d.inclinacion - d.margen))} x2={x(Math.min(ext, d.inclinacion + d.margen))}
                   y1={y} y2={y} className="stroke-texto-2 stroke-[1.5] opacity-70 [stroke-linecap:round]" />
                 <circle cx={x(d.inclinacion)} cy={y} r={4.5}

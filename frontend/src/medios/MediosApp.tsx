@@ -106,7 +106,7 @@ function PerfilPanel({ perfil, elegir, actual }: { perfil: Perfil; elegir: (m: s
     ["opiniones", "Opinión"], ["otros", "Otro"], ["grandes", "Grandes casos cubiertos"]];
   return (
     <Panel id="perfil" titulo={TEXTOS.perfil.titulo} nota={TEXTOS.perfil.nota(perfil.grandes)}>
-      <div className="max-h-[560px] overflow-auto">
+      <div className="desliza max-h-[560px] overflow-auto">
         <table>
           <thead className="sticky top-0 bg-superficie-1">
             <tr>
@@ -187,7 +187,7 @@ function FichaPanel({ medio, perfil, enfoque, elegir }: { medio: string | null; 
           {e && enfoque && (
             <div className="mt-5">
               <Subtitulo>Partidos en sus noticias de hechos, frente a lo esperado</Subtitulo>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-x-6 gap-y-1 text-[13px]">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,210px),1fr))] gap-x-6 gap-y-1 text-[13px]">
                 {enfoque.partidos.filter((pt) => e.partidos[pt]).map((pt) => {
                   const d = e.partidos[pt];
                   const fuera = Math.abs(d.delta) > d.margen;
