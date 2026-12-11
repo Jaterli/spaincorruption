@@ -33,6 +33,9 @@ CREATE TABLE IF NOT EXISTS noticias (
 CREATE INDEX IF NOT EXISTS ix_noticias_fecha ON noticias (fecha);
 CREATE INDEX IF NOT EXISTS ix_noticias_relevantes ON noticias (fecha, historia) WHERE relevante;
 CREATE INDEX IF NOT EXISTS ix_noticias_pendientes ON noticias (fecha) WHERE relevante IS NULL;
+-- Las noticias de un caso: «últimas noticias» y los titulares por redactar buscan casos
+-- concretos (sin él, recorren toda la tabla). Las agregaciones de todo el histórico no lo usan
+CREATE INDEX IF NOT EXISTS ix_noticias_historia ON noticias (historia) WHERE relevante;
 
 -- Un mismo artículo con varias URLs (El Punt Avui, por ejemplo, publica cada artículo en
 -- www., admin., arrel.…, y GDELT recoge cada una): se guarda una sola vez. La primera vez,

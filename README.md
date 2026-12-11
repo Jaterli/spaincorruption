@@ -61,6 +61,7 @@ npm run build    # compila en ../web: después, python cli.py servir la sirve en
 - Gráficos en `src/components/graficos/` (línea, barras, enfoque de medios), sin librerías: SVG con React.
 - Paneles de la portada en `src/paneles/`; páginas legales en `src/legal/textos.tsx`.
 - Los ficheros compilados llevan una huella en el nombre y se guardan en caché un año; los HTML, nunca (`corrupcion/api.py`).
+- **Caché del servidor** (`corrupcion/cache.py`): las respuestas de la API (menos `/api/estado`), la sección de últimas noticias, su feed y el sitemap se guardan en memoria hasta que cambian los datos. Cada actualización programada y cada comando de la CLI que escribe sube `meta.version_datos`; el servidor la lee como mucho cada 5 s, así que lo guardado nunca está más de 5 s desfasado. Si llegan a la vez varias peticiones iguales sin respuesta guardada, se calcula una sola vez. Una respuesta guardada tarda ~2 ms frente a 0,3–0,4 s calculada. La cabecera `X-Cache` dice si salió de memoria (`HIT`) o se calculó (`MISS`). Sin Redis: con un proceso web basta la memoria; con varios, cada uno tendría la suya.
 
 ### SEO
 

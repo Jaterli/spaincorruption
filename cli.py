@@ -150,6 +150,10 @@ def cmd_servir(a):
     uvicorn.run("corrupcion.api:app", host=a.host, port=a.puerto, proxy_headers=True)
 
 
+# Comandos que no escriben datos (no invalidan la caché de la web)
+SOLO_LECTURA = {"cmd_sql_bigquery", "cmd_indice", "cmd_probar_gdelt", "cmd_servir"}
+
+
 def main():
     for flujo in (sys.stdout, sys.stderr):
         flujo.reconfigure(encoding="utf-8")
@@ -223,6 +227,12 @@ def main():
 
     a = p.parse_args()
     a.f(a)
+    # Si el comando ha podido cambiar datos que se ven en la web, la caché del servidor (que
+    # comparte la base de datos) deja de valer
+    if a.f.__name__ not in SOLO_LECTURA:
+        from corrupcion.cache import marcar_cambio
+        with conexion() as con:
+            marcar_cambio(con)
 
 
 if __name__ == "__main__":

@@ -21,7 +21,6 @@ agrupar casos). Normalmente no hay ninguna. Y las consultas de la página /acusa
 import json
 import re
 import threading
-import time
 from collections import Counter
 
 from .clasificador import NINGUNO, VIAS, normalizar_acusadores, procesar_lotes
@@ -148,9 +147,8 @@ def clasificar_pendientes(con, max_peticiones=None, paralelo=None, log=print):
 # Mismas noticias que el índice (solo GKG, que es el que tiene denominador): cada caso cuenta una
 # vez por cada par origen → destino, con la fecha de su primera noticia.
 SIN_PARTIDO = "Sin partido"
-_cache = {"t": 0.0, "casos": None}
+_cache = {"t": None, "casos": None}  # t = versión de los datos con la que se cargó
 _cerrojo_cache = threading.Lock()
-CACHE_SEGUNDOS = 300
 
 
 # Correcciones de afiliación: errores sistemáticos del modelo con personas concretas (cargos
@@ -193,8 +191,12 @@ def _corregir(acusador, fecha):
 
 
 def _cargar(con):
+    """Todas las acusaciones, guardadas en memoria mientras no cambien los datos (cache.py):
+    las distintas vistas de la página (años, filtros, listado) salen de aquí sin consultar"""
+    from .cache import _leer_version
+    version = _leer_version(con)
     with _cerrojo_cache:
-        if _cache["casos"] is not None and time.time() - _cache["t"] < CACHE_SEGUNDOS:
+        if _cache["casos"] is not None and _cache["t"] == version:
             return _cache["casos"]
     filas = con.execute("""
         WITH c AS (
@@ -213,7 +215,7 @@ def _cargar(con):
     for c in casos:
         c["acusadores"] = [_corregir(a, c["fecha"]) for a in c["acusadores"]]
     with _cerrojo_cache:
-        _cache.update(t=time.time(), casos=casos)
+        _cache.update(t=version, casos=casos)
     return casos
 
 

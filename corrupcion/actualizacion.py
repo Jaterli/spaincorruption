@@ -23,7 +23,7 @@ import time
 import traceback
 from datetime import date, datetime, timedelta, timezone
 
-from . import acusaciones, clasificador, config, historias, partidos, puntuacion, resumenes
+from . import acusaciones, cache, clasificador, config, historias, partidos, puntuacion, resumenes
 from .db import (conexion, guardar_anuales, guardar_fichero_gkg, guardar_meta, insertar_noticias,
                  leer_meta, recalcular_serie_gkg)
 from .fuentes import cgpj, gdelt, gkg, guardian, indices, rss
@@ -66,6 +66,11 @@ def _con_cerrojo(cerrojo_local, llave, tarea, log):
             try:
                 return tarea(con)
             finally:
+                # Las respuestas guardadas en la caché de la web dejan de valer (cache.py)
+                try:
+                    cache.marcar_cambio(con)
+                except Exception:
+                    log("Caché: no se pudo marcar el cambio de datos\n" + traceback.format_exc())
                 con.execute("SELECT pg_advisory_unlock(%s)", (llave,))
     finally:
         cerrojo_local.release()

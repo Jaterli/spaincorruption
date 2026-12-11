@@ -5,7 +5,7 @@ from fastapi import FastAPI, Query, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import acusaciones, actualizacion, config, indice, ultimas
+from . import acusaciones, actualizacion, cache as cache_datos, config, indice, ultimas
 from . import paginas
 from .config import RAIZ
 from .db import cerrar, conexion, leer_meta
@@ -29,10 +29,7 @@ app = FastAPI(title="Índice de corrupción en España", lifespan=ciclo_de_vida,
               docs_url=None, redoc_url=None)
 
 
-@app.middleware("http")
-async def cache(request: Request, call_next):
-    resp = await call_next(request)
-    ruta = request.url.path
+def _cabeceras_cache(ruta, resp):
     if ruta.startswith("/api/"):
         # Los datos cambian como mucho unas pocas veces al día
         resp.headers["Cache-Control"] = "public, max-age=300"
@@ -43,6 +40,19 @@ async def cache(request: Request, call_next):
         # Las páginas, siempre al día: tras un despliegue apuntan a los ficheros nuevos
         resp.headers["Cache-Control"] = "no-cache"
     return resp
+
+
+@app.middleware("http")
+async def cache(request: Request, call_next):
+    """Respuestas guardadas en memoria hasta que cambian los datos (cache.py) y cabeceras de
+    caché para el navegador. X-Cache: HIT (guardada) o MISS (calculada ahora)"""
+    ruta = request.url.path
+    if cache_datos.cacheable(request.method, ruta):
+        def respuesta(cuerpo, estado, cabeceras, origen):
+            r = Response(content=cuerpo, status_code=estado, headers={**cabeceras, "X-Cache": origen})
+            return _cabeceras_cache(ruta, r) if "cache-control" not in {k.lower() for k in cabeceras} else r
+        return await cache_datos.servir(request, call_next, respuesta)
+    return _cabeceras_cache(ruta, await call_next(request))
 
 
 @app.get("/api/estado")
