@@ -4,14 +4,11 @@ import { Pagina, Pie } from "./components/Pie";
 import { TooltipProvider } from "./components/Tooltip";
 import { api } from "./lib/api";
 import { completar } from "./lib/formato";
-import type { AnioPartidos, Estado, FilaContraste, Gobierno, Granularidad, Medios, PuntoCobertura, PuntoSerie, Resumen } from "./lib/tipos";
+import type { AnioPartidos, Estado, Gobierno, Granularidad, Medios, PuntoSerie, Resumen } from "./lib/tipos";
 import { Cabecera, Filtros, Kpis } from "./paneles/Cabecera";
 import { CasosPanel } from "./paneles/CasosPanel";
-import { CoberturaPanel } from "./paneles/CoberturaPanel";
-import { ContrastePanel, recortarContraste } from "./paneles/ContrastePanel";
 import { IndicePanel } from "./paneles/IndicePanel";
 import { MediosPanel } from "./paneles/MediosPanel";
-import { Metodologia } from "./paneles/Metodologia";
 import { NoticiasPanel } from "./paneles/NoticiasPanel";
 import { PartidosPanel } from "./paneles/PartidosPanel";
 import { UltimasPanel } from "./paneles/UltimasPanel";
@@ -22,8 +19,6 @@ interface Datos {
   estado: Estado;
   serie: PuntoSerie[];
   enCurso: PuntoSerie | null;
-  cobertura: PuntoCobertura[];
-  contraste: FilaContraste[];
   gobiernos: Gobierno[];
   partidos: AnioPartidos[];
   medios: Medios | null;
@@ -42,12 +37,10 @@ export function App() {
   useEffect(() => {
     let vigente = true;
     (async () => {
-      const [resumen, serie, cobertura, estado, contraste, gobiernos, partidos, medios] = await Promise.all([
+      const [resumen, serie, estado, gobiernos, partidos, medios] = await Promise.all([
         api<Resumen>("resumen"),
         api<PuntoSerie[]>("serie", { granularidad, fuente }),
-        api<PuntoCobertura[]>("cobertura", { granularidad }),
         api<Estado>("estado"),
-        api<FilaContraste[]>("contraste", { fuente }),
         api<Gobierno[]>("gobiernos", { fuente }),
         api<AnioPartidos[]>("partidos", { fuente }),
         api<Medios>("medios").catch(() => null),
@@ -58,8 +51,6 @@ export function App() {
         // El periodo en curso no se dibuja: un mes a medias parecería una caída
         enCurso: serie.find((d) => d.parcial) ?? null,
         serie: completar(serie.filter((d) => !d.parcial), granularidad, VACIO_SERIE),
-        cobertura: completar(cobertura, granularidad, { volumen: null, tono: null }),
-        contraste: recortarContraste(contraste),
       });
       setError(false);
     })().catch((e) => { console.error(e); if (vigente) setError(true); });
@@ -88,7 +79,7 @@ export function App() {
         )}
         {!datos && !error && (
           // Mientras cargan (y en el HTML prerenderizado): títulos y explicaciones, sin saltos al llegar los datos
-          (["indice", "casos", "partidos", "medios", "contraste", "cobertura"] as const).map((k) => {
+          (["indice", "casos", "partidos", "medios"] as const).map((k) => {
             const p = PANELES[k];
             return <PanelCargando key={k} titulo={p.titulo} nota={typeof p.nota === "function" ? p.nota(300) : p.nota} alto={p.alto} />;
           })
@@ -103,12 +94,16 @@ export function App() {
           <>
             <PartidosPanel partidos={datos.partidos} />
             <MediosPanel datos={datos.medios} />
-            <ContrastePanel filas={datos.contraste} />
-            <CoberturaPanel datos={datos.cobertura} />
           </>
         )}
         <NoticiasPanel ref={tituloNoticias} periodo={periodo} onQuitarPeriodo={() => setPeriodo(null)} />
-        <Metodologia />
+        <section id="metodo" className="mb-4 rounded-xl bg-superficie-1 px-5 py-[18px]">
+          <h2 className="text-[17px] font-bold">Cómo se calcula</h2>
+          <p className="mt-2 mb-0">
+            Titulares de cientos de medios españoles (GDELT y RSS), filtrados por palabras clave y agrupados en casos. Una IA clasifica cada caso (si es corrupción en España, si es un hecho, una acusación o una opinión, su fase judicial y los partidos implicados) y un programa le da una gravedad de 1 a 10 según la fase. El índice suma la gravedad de cada mes por cada 10.000 titulares y la compara con la media. Mide la corrupción que aparece en las noticias, no la corrupción real.{" "}
+            <a href="/metodologia/">Metodología completa, precisión de la IA y comparación con los datos oficiales →</a>
+          </p>
+        </section>
         <Pie />
       </Pagina>
     </TooltipProvider>

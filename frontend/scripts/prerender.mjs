@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const raiz = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const { renderizar } = await import(pathToFileURL(raiz(".ssr/prerender.js")).href);
 
-for (const [pagina, fichero] of [["index", "index.html"], ["partidos", "partidos/index.html"], ["medios", "medios/index.html"], ["acusaciones", "acusaciones/index.html"], ["aviso-legal", "aviso-legal/index.html"],
+for (const [pagina, fichero] of [["index", "index.html"], ["partidos", "partidos/index.html"], ["medios", "medios/index.html"], ["metodologia", "metodologia/index.html"], ["acusaciones", "acusaciones/index.html"], ["aviso-legal", "aviso-legal/index.html"],
   ["privacidad", "privacidad/index.html"], ["cookies", "cookies/index.html"]]) {
   const ruta = raiz(`../web/${fichero}`);
   const html = readFileSync(ruta, "utf8");

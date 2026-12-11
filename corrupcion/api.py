@@ -284,7 +284,7 @@ def sitemap():
         ultima = leer_meta(con, "ultima_actualizacion")
     hoy = (ultima or "")[:10]
     entradas = [("/", hoy, "daily", "1.0"), ("/ultimas-noticias/", hoy, "hourly", "0.9"),
-                ("/partidos/", hoy, "daily", "0.8"), ("/medios/", hoy, "daily", "0.8"), ("/acusaciones/", hoy, "daily", "0.8")] + \
+                ("/partidos/", hoy, "daily", "0.8"), ("/medios/", hoy, "daily", "0.8"), ("/metodologia/", hoy, "weekly", "0.6"), ("/acusaciones/", hoy, "daily", "0.8")] + \
         [(r, f, "yearly", "0.3") for r, f in LEGALES.items()]
     urls = "".join(
         f"<url><loc>{SITIO}{ruta}</loc>{f'<lastmod>{fecha}</lastmod>' if fecha else ''}"

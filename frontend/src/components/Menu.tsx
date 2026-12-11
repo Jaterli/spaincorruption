@@ -9,7 +9,7 @@ export const SECCIONES = [
   ["/partidos/", "Partidos"],
   ["/acusaciones/", "Acusaciones"],
   ["/medios/", "Medios"],
-  ["/#metodo", "Metodología"],
+  ["/metodologia/", "Metodología"],
 ] as const;
 
 export type Seccion = (typeof SECCIONES)[number][0];
