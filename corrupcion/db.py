@@ -65,11 +65,15 @@ CREATE TABLE IF NOT EXISTS casos_resumen (
     creado    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-ALTER TABLE casos_resumen ADD COLUMN IF NOT EXISTS contexto TEXT;
+ALTER TABLE casos_resumen ADD COLUMN IF NOT EXISTS contexto TEXT;  -- ya no se usa (párrafo retirado)
+-- Solo se publica lo que ha pasado la revisión automática. Lo que tenía contexto la pasó
+ALTER TABLE casos_resumen ADD COLUMN IF NOT EXISTS revisado BOOLEAN;
+UPDATE casos_resumen SET revisado = true WHERE revisado IS NULL AND contexto IS NOT NULL;
 
--- Página propia de cada caso (/caso/<titular>-<id>/). El id no cambia nunca: si dos casos se
--- funden al agrupar, los dos id apuntan a la misma historia y el más antiguo es el canónico
--- (el otro redirige). oculto = retirado a petición (rectificación): la página responde 410
+-- Id fijo de cada caso de la sección de últimas noticias (ancla /ultimas-noticias/#caso-<id>; las
+-- antiguas páginas /caso/<titular>-<id>/ redirigen ahí). No cambia nunca: si dos casos se funden
+-- al agrupar, los dos id apuntan a la misma historia y el más antiguo es el canónico.
+-- oculto = retirado a petición (rectificación): sale de la sección
 CREATE TABLE IF NOT EXISTS casos_pagina (
     id        TEXT PRIMARY KEY,
     historia  TEXT NOT NULL,

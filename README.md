@@ -216,21 +216,17 @@ Las claves (Gemini, Groq, Guardian) van en `.env` o en las variables de entorno 
 
 `/ultimas-noticias/` muestra los casos de los últimos 7 días (de «denuncia o investigación» en adelante, o publicados por 3 medios o más). La genera el servidor en cada visita (`corrupcion/paginas.py` y la plantilla Jinja2 `corrupcion/plantillas/ultimas.html`), así que los buscadores ven los casos en el HTML; usa la hoja de estilos de la web compilada, y Tailwind incluye sus clases porque `frontend/src/styles.css` declara la carpeta de plantillas como fuente.
 
-- **No copia los titulares**: cada caso lleva un resumen propio que redacta la IA (`corrupcion/resumenes.py`, mismo modelo que los partidos) a partir de sus titulares, con instrucciones de no añadir hechos y respetar la fase judicial. Se descarta el que se parece demasiado a un titular. Si el caso se agrava (de imputación a condena), se vuelve a redactar. La fase y los partidos que se muestran salen de las reglas y del clasificador, no del resumen.
+- **No copia los titulares**: cada caso lleva un titular propio que redacta la IA (`corrupcion/resumenes.py`, mismo modelo que los partidos) a partir de los de los medios, con instrucciones de no añadir hechos ni cargos y de respetar la fase judicial. Se descarta el que se parece demasiado a uno de los medios, y una segunda llamada al modelo revisa cada titular contra los originales y descarta los que añaden o cambian datos; solo se publica lo revisado. Si el caso se agrava (de imputación a condena), se vuelve a redactar. La fase y los partidos que se muestran salen de las reglas y del clasificador, no del titular.
 - **Cita los medios**: todos los que publicaron el caso, cada uno con enlace a su noticia.
-- Compartir (copiar enlace, WhatsApp, X) con enlaces normales, sin scripts de terceros; feed RSS en `/ultimas-noticias/feed.xml`; datos estructurados `ItemList`; en el sitemap como página horaria.
+- Compartir cada caso (copiar enlace, WhatsApp, X, Telegram) con enlaces normales a su ancla, sin scripts de terceros; feed RSS en `/ultimas-noticias/feed.xml`; datos estructurados `ItemList`; en el sitemap como página horaria.
 - El servidor redacta los resúmenes nuevos cada 15 minutos (`RESUMENES_PETICIONES` peticiones de 20 casos); `python cli.py resumir` los hace de una vez. La portada enseña los 5 últimos (`/api/ultimas`).
 - Las noticias no se borran: el índice histórico las necesita. Lo que caduca es la sección, que solo muestra la última semana.
 
-### Página de cada caso
+### Retirar un caso
 
-Cada caso de la sección tiene su página, `/caso/<titular>-<id>/` (`corrupcion/plantillas/caso.html`), que es lo que se comparte: titular y párrafo propios, fase, partidos, fechas, los medios con enlace a cada noticia, botones para compartir (menú del sistema, copiar enlace, WhatsApp, X, Telegram, Facebook, LinkedIn y correo; enlaces normales, sin scripts de terceros), otros casos recientes y datos estructurados `Article` con las noticias originales como `citation`.
+Cada caso de la sección tiene un id fijo (`casos_pagina`), que es su ancla: `/ultimas-noticias/#caso-<id>`. Si dos casos se funden al agrupar, el más antiguo es el canónico. Para retirar uno a petición de una persona afectada: `python cli.py ocultar <id>` (sale de la sección, la portada y el feed; `--mostrar` lo deshace).
 
-- **El id no cambia nunca** (`casos_pagina`): si el titular se reescribe o dos casos se funden al agrupar, la dirección antigua redirige (301) a la canónica. Las páginas no caducan.
-- **Imagen para compartir** propia (`/caso/<id>/imagen.png`, `corrupcion/imagen.py`, Pillow): el titular, la fase, los partidos y los medios. Su dirección lleva una versión que cambia con el caso.
-- **Revisión automática**: antes de publicarse, otra llamada al modelo compara titular y párrafo con los titulares originales y descarta los que añaden o cambian datos (cargos, instituciones, cifras, fase, opiniones presentadas como hechos). Solo se publica lo revisado.
-- **Retirar un caso** (rectificación): `python cli.py ocultar /caso/...-<id>/`; la página responde 410 y sale de las listas, el feed y el sitemap. `--mostrar` lo deshace.
-- Todas las páginas de caso van al sitemap.
+Hubo una página por caso (`/caso/<titular>-<id>/`), con un párrafo de contexto redactado por la IA. Se retiró: solo tenemos los titulares, así que el párrafo repetía el titular o rellenaba con datos que no estaban en ellos, y cientos de páginas casi vacías perjudican al posicionamiento. Sus direcciones redirigen (301) al ancla del caso en la sección.
 
 ### Gobiernos y partidos
 

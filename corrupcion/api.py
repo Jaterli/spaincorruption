@@ -183,44 +183,18 @@ def pagina_ultimas(orden: str = Query("recientes", pattern="^(recientes|difundid
     return HTMLResponse(html, headers={"Cache-Control": "public, max-age=300"})
 
 
-@app.get("/caso/{ruta}", include_in_schema=False)
-def caso_sin_barra(ruta: str):
-    return RedirectResponse(f"/caso/{ruta}/", status_code=301)
-
-
-def _id_de(ruta: str):
-    """«titular-del-caso-3f9a1c2b7e» → «3f9a1c2b7e» (lo que identifica el caso es el final)"""
-    id_ = ruta.rsplit("-", 1)[-1]
-    return id_ if len(id_) == 10 and all(ch in "0123456789abcdef" for ch in id_) else None
-
-
-@app.get("/caso/{ruta}/", include_in_schema=False, response_class=HTMLResponse)
-def pagina_caso(ruta: str):
-    id_ = _id_de(ruta)
-    with conexion() as con:
-        c = ultimas.caso(con, id_) if id_ else None
-        if c and not c["oculto"]:
-            # Si la dirección no es la canónica (titular reescrito, casos fundidos), redirige
-            if f"/caso/{ruta}/" != c["url"]:
-                return RedirectResponse(c["url"], status_code=301)
-            otros = [o for o in ultimas.casos(con, "recientes", 12, dias=30) if o["id"] != c["id"]][:6]
-            return HTMLResponse(paginas.caso(c, otros, SITIO), headers={"Cache-Control": "public, max-age=300"})
-    if c and c["oculto"]:
-        return HTMLResponse(paginas.aviso("Caso retirado", "Este caso se ha retirado de la web a petición de una persona afectada.", SITIO), status_code=410)
-    return HTMLResponse(paginas.aviso("Caso no encontrado", "No existe ningún caso con esta dirección.", SITIO), status_code=404)
-
-
-@app.get("/caso/{id_}/imagen.png", include_in_schema=False)
-def imagen_caso(id_: str):
-    from .imagen import tarjeta
-    with conexion() as con:
-        c = ultimas.caso(con, id_) if _id_de(id_) else None
-    if not c or c["oculto"]:
-        return Response(status_code=404)
-    png = tarjeta(c["resumen"], c["fase"], tuple(c["partidos"]), c["medios"],
-                  paginas.entorno.filters["fecha_larga"](c["ultima"]))
-    # La dirección lleva ?v=<versión>: lo que cambia el caso cambia la dirección
-    return Response(png, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+# Las páginas por caso se retiraron (solo tenemos los titulares: eran páginas casi vacías). Sus
+# direcciones, que pudieron compartirse, llevan al caso dentro de la sección
+@app.get("/caso/{ruta:path}", include_in_schema=False)
+def caso_retirado(ruta: str):
+    id_ = ruta.strip("/").split("/")[0].rsplit("-", 1)[-1]
+    destino = "/ultimas-noticias/"
+    if len(id_) == 10 and all(ch in "0123456789abcdef" for ch in id_):
+        with conexion() as con:
+            canonico = ultimas.id_canonico(con, id_)
+        if canonico:
+            destino += f"#caso-{canonico}"
+    return RedirectResponse(destino, status_code=301)
 
 
 @app.get("/ultimas-noticias/feed.xml", include_in_schema=False)
@@ -241,8 +215,6 @@ def sitemap():
     hoy = (ultima or "")[:10]
     entradas = [("/", hoy, "daily", "1.0"), ("/ultimas-noticias/", hoy, "hourly", "0.9")] + \
         [(r, f, "yearly", "0.3") for r, f in LEGALES.items()]
-    with conexion() as con:
-        entradas += [(p["url"], str(p["ultima"]), "weekly", "0.6") for p in ultimas.paginas(con)]
     urls = "".join(
         f"<url><loc>{SITIO}{ruta}</loc>{f'<lastmod>{fecha}</lastmod>' if fecha else ''}"
         f"<changefreq>{freq}</changefreq><priority>{prio}</priority></url>"

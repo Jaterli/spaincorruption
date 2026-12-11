@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block titulo %}Últimas noticias de corrupción en España · {{ nombre }}{% endblock %}
+
 {% block meta %}
 <meta name="description" content="Los casos de corrupción que ha publicado la prensa española en los últimos 7 días, resumidos y con enlace a la noticia de cada medio. Se actualiza cada 15 minutos.">
 <link rel="canonical" href="{{ url }}">
@@ -49,15 +50,42 @@
           <span class="inline-flex items-center gap-1"><span class="inline-block size-2 rounded-full" style="background: {{ p|color_partido }}"></span>{{ "Otros" if p == "Otro" else p }}</span>
           {% endfor %}
         </div>
-        <h2 class="my-1.5 text-[17px]/snug font-bold"><a href="{{ c.url }}" class="no-underline hover:underline">{{ c.resumen }}</a></h2>
+        <h2 class="my-1.5 text-[17px]/snug font-bold">{{ c.resumen }}</h2>
         <p class="m-0 text-[13px] text-texto-2">
           {{ "Lo publicó" if c.medios == 1 else "Lo publicaron" }}
           {% for e in c.enlaces[:8] %}{% if not loop.first %}<span class="mx-1 text-eje" aria-hidden="true">·</span>{% endif %}<a href="{{ e.url }}" target="_blank" rel="noopener" class="text-texto-2">{{ e.medio }}</a>{% endfor %}
-          {% if c.enlaces|length > 8 %}<span class="mx-1 text-eje" aria-hidden="true">·</span><a href="{{ c.url }}" class="text-texto-2">y {{ c.enlaces|length - 8 }} medios más</a>{% endif %}
+          {% if c.enlaces|length > 8 %}
+          <details class="mt-1 inline-block">
+            <summary class="cursor-pointer">y {{ c.enlaces|length - 8 }} medios más</summary>
+            {% for e in c.enlaces[8:] %}{% if not loop.first %}<span class="mx-1 text-eje" aria-hidden="true">·</span>{% endif %}<a href="{{ e.url }}" target="_blank" rel="noopener" class="text-texto-2">{{ e.medio }}</a>{% endfor %}
+          </details>
+          {% endif %}
         </p>
+        {% set enlace = sitio ~ c.url %}
+        <div class="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-texto-2">
+          <span>Compartir:</span>
+          <button type="button" data-copiar="{{ enlace }}" class="cursor-pointer text-texto-2 underline decoration-eje underline-offset-2 hover:text-texto">Copiar enlace</button>
+          <a href="https://wa.me/?text={{ (c.resumen ~ ' ' ~ enlace)|urlq }}" target="_blank" rel="noopener" class="text-texto-2">WhatsApp</a>
+          <a href="https://x.com/intent/post?text={{ c.resumen|urlq }}&amp;url={{ enlace|urlq }}" target="_blank" rel="noopener" class="text-texto-2">X</a>
+          <a href="https://t.me/share/url?url={{ enlace|urlq }}&amp;text={{ c.resumen|urlq }}" target="_blank" rel="noopener" class="text-texto-2">Telegram</a>
+        </div>
       </article>
     </li>
     {% endfor %}
   </ol>
 </main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // «Copiar enlace»: sin librerías ni servicios de terceros
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-copiar]");
+    if (!b) return;
+    navigator.clipboard.writeText(b.dataset.copiar).then(() => {
+      b.textContent = "Enlace copiado";
+      setTimeout(() => { b.textContent = "Copiar enlace"; }, 2000);
+    });
+  });
+</script>
 {% endblock %}
