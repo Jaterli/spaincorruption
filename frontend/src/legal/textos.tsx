@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import type { PaginaLegal } from "../components/Pie";
 
-export const TITULAR = "Jaime Terciado Lirola";
-export const EMAIL = "jaime.terciado@gmail.com";
+export const TITULAR = "Jaime Terciado";
+export const EMAIL = "jaterli.dev@gmail.com";
 /** Cambia al modificar cualquiera de los textos */
 export const ACTUALIZADO = "10 de diciembre de 2026";
 

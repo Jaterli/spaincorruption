@@ -4,7 +4,7 @@
  */
 export const SITIO = "https://spaincorruption.jaterli.com";
 export const NOMBRE = "Índice de corrupción en España";
-export const AUTOR = { nombre: "Jaime Terciado Lirola", url: "https://jaterli.com" };
+export const AUTOR = { nombre: "Jaime Terciado", url: "https://jaterli.com" };
 
 export type PaginaSeo = "index" | "acusaciones" | "aviso-legal" | "privacidad" | "cookies";
 
