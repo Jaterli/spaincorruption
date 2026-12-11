@@ -171,6 +171,27 @@ def noticias(periodo: str | None = None, min_gravedad: float = 1, q: str | None 
 SITIO = "https://spaincorruption.jaterli.com"
 
 
+# ---------- Página de medios ----------
+@app.get("/api/medios/perfil")
+def api_medios_perfil(minimo: int = Query(300, ge=50, le=5000)):
+    with conexion() as con:
+        return indice.perfil_medios(con, minimo)
+
+
+@app.get("/api/medios/ficha")
+def api_medios_ficha(medio: str = Query(..., max_length=80)):
+    with conexion() as con:
+        return indice.ficha_medio(con, medio.lower().removeprefix("www."))
+
+
+@app.get("/api/medios/noticias")
+def api_medios_noticias(medio: str = Query(..., max_length=80), desde: int = Query(0, ge=0, le=100_000),
+                        limite: int = Query(20, ge=1, le=100)):
+    with conexion() as con:
+        filas = [dict(f) for f in indice.noticias_de_medio(con, medio.lower().removeprefix("www."), desde, limite)]
+    return {"total": filas[0]["total"] if filas else 0, "noticias": filas}
+
+
 # ---------- Página de partidos ----------
 @app.get("/api/partidos/detalle")
 def api_partidos_detalle():
@@ -263,7 +284,7 @@ def sitemap():
         ultima = leer_meta(con, "ultima_actualizacion")
     hoy = (ultima or "")[:10]
     entradas = [("/", hoy, "daily", "1.0"), ("/ultimas-noticias/", hoy, "hourly", "0.9"),
-                ("/partidos/", hoy, "daily", "0.8"), ("/acusaciones/", hoy, "daily", "0.8")] + \
+                ("/partidos/", hoy, "daily", "0.8"), ("/medios/", hoy, "daily", "0.8"), ("/acusaciones/", hoy, "daily", "0.8")] + \
         [(r, f, "yearly", "0.3") for r, f in LEGALES.items()]
     urls = "".join(
         f"<url><loc>{SITIO}{ruta}</loc>{f'<lastmod>{fecha}</lastmod>' if fecha else ''}"

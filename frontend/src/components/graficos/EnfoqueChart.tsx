@@ -8,7 +8,7 @@ const FILA = 22;
 
 /** Un punto por medio sobre el eje PSOE ← 0 → PP, con su margen de error del 95 %.
  *  Color del partido hacia el que se inclina solo si la diferencia supera el margen */
-export function EnfoqueChart({ medios }: { medios: Medio[] }) {
+export function EnfoqueChart({ medios, alPulsar }: { medios: Medio[]; alPulsar?: (m: Medio) => void }) {
   const [ref, ancho] = useAncho<HTMLDivElement>();
   const tooltip = useTooltip();
   const W = Math.max(ancho, 320);
@@ -56,6 +56,7 @@ export function EnfoqueChart({ medios }: { medios: Medio[] }) {
                 <text x={W - m.r + 8} y={y + 4} className={claro ? (lado === "pp" ? "fill-pp" : "fill-psoe") : ""}>{signo(d.inclinacion)}</text>
                 <rect x={0} y={y - FILA / 2} width={W} height={FILA} tabIndex={0} className="zona hover:fill-serie-suave"
                   onPointerMove={mostrar} onPointerLeave={tooltip.ocultar} onBlur={tooltip.ocultar}
+                  onClick={alPulsar && (() => alPulsar(d))} onKeyDown={alPulsar && ((ev) => { if (ev.key === "Enter") alPulsar(d); })}
                   onFocus={(ev) => {
                     const r = ev.currentTarget.getBoundingClientRect();
                     mostrar({ clientX: r.left + (x(d.inclinacion) / W) * r.width, clientY: r.top });

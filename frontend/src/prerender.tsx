@@ -7,11 +7,12 @@ import { StrictMode } from "react";
 import { renderToString } from "react-dom/server";
 import { AcusacionesApp } from "./acusaciones/AcusacionesApp";
 import { App } from "./App";
+import { MediosApp } from "./medios/MediosApp";
 import { PartidosApp } from "./partidos/PartidosApp";
 import type { PaginaLegal } from "./components/Pie";
 import { LegalApp } from "./legal/LegalApp";
 
-export function renderizar(pagina: "index" | "partidos" | "acusaciones" | PaginaLegal) {
-  const contenido = pagina === "index" ? <App /> : pagina === "partidos" ? <PartidosApp /> : pagina === "acusaciones" ? <AcusacionesApp /> : <LegalApp pagina={pagina} />;
+export function renderizar(pagina: "index" | "partidos" | "medios" | "acusaciones" | PaginaLegal) {
+  const contenido = pagina === "index" ? <App /> : pagina === "partidos" ? <PartidosApp /> : pagina === "medios" ? <MediosApp /> : pagina === "acusaciones" ? <AcusacionesApp /> : <LegalApp pagina={pagina} />;
   return renderToString(<StrictMode>{contenido}</StrictMode>);
 }

@@ -334,3 +334,82 @@ def casos_de_partido(con, partido, orden="difundidos", anio=None, desde=0, limit
         FROM c JOIN k USING (historia)
         ORDER BY {ORDEN_CASOS[orden]}, c.historia
         LIMIT %(limite)s OFFSET %(desde)s""", args).fetchall()
+
+
+# --- Página /medios/ -------------------------------------------------------------------------
+# Solo GKG (el medio es el dominio). Noticias que las reglas señalan y la IA confirma como
+# corrupción en España (las de otro país, cultura, etc., fuera).
+_DOMINIO = "lower(regexp_replace(n.medio, '^www\\.', ''))"
+GRANDES = 20   # un caso es «grande» si lo publicaron al menos estos medios
+
+
+def perfil_medios(con, minimo=300):
+    """Por medio: noticias de corrupción y qué parte son hechos, acusaciones políticas, opinión u
+    otro; y qué parte de los grandes casos (publicados por al menos GRANDES medios) de los meses
+    en que publicaba cubrió. (No se calculan «exclusivas»: el mismo hecho contado con otro
+    titular puede quedar como caso aparte, y saldrían muchas más de las reales)"""
+    filas = con.execute(f"""
+        WITH n AS (
+            SELECT {_DOMINIO} AS medio, n.historia, n.fecha, i.tipo
+            FROM noticias n JOIN casos_ia i USING (historia)
+            WHERE n.relevante AND n.fuente = 'gkg' AND n.medio IS NOT NULL AND i.es
+        ), h AS (
+            SELECT historia, MIN(fecha) AS fecha FROM n GROUP BY 1 HAVING COUNT(DISTINCT medio) >= %(grandes)s
+        ), m AS (
+            SELECT medio, COUNT(*)::int AS noticias,
+                   (COUNT(*) FILTER (WHERE tipo = 'hecho'))::int AS hechos,
+                   (COUNT(*) FILTER (WHERE tipo = 'acusacion'))::int AS acusaciones,
+                   (COUNT(*) FILTER (WHERE tipo = 'opinion'))::int AS opiniones,
+                   (COUNT(*) FILTER (WHERE tipo = 'otro'))::int AS otros,
+                   MIN(fecha) AS desde, MAX(fecha) AS hasta
+            FROM n GROUP BY 1 HAVING COUNT(*) >= %(minimo)s
+        ), x AS (
+            SELECT DISTINCT n.medio, n.historia FROM n JOIN h USING (historia)
+        ), g AS (
+            SELECT m.medio, COUNT(*)::int AS grandes, COUNT(x.historia)::int AS cubiertos
+            FROM m JOIN h ON h.fecha BETWEEN m.desde AND m.hasta
+            LEFT JOIN x ON x.medio = m.medio AND x.historia = h.historia
+            GROUP BY 1
+        )
+        SELECT m.*, COALESCE(g.grandes, 0) AS grandes, COALESCE(g.cubiertos, 0) AS cubiertos
+        FROM m LEFT JOIN g USING (medio)
+        ORDER BY m.noticias DESC""", {"minimo": minimo, "grandes": GRANDES}).fetchall()
+    return {"minimo": minimo, "grandes": GRANDES, "medios": [dict(f) for f in filas]}
+
+
+def ficha_medio(con, medio):
+    """Un medio: noticias de corrupción por mes, inclinación PP − PSOE por año (como en
+    por_medio: frente a lo esperado si hubiera publicado lo mismo que la media esos meses)"""
+    meses = con.execute(f"""
+        SELECT to_char(n.fecha, 'YYYY-MM') AS periodo, COUNT(*)::int AS noticias,
+               (COUNT(*) FILTER (WHERE i.tipo = 'hecho'))::int AS hechos
+        FROM noticias n JOIN casos_ia i USING (historia)
+        WHERE n.relevante AND n.fuente = 'gkg' AND i.es AND {_DOMINIO} = %(m)s
+        GROUP BY 1 ORDER BY 1""", {"m": medio}).fetchall()
+    anios = con.execute(f"""
+        WITH n AS (
+            SELECT {_DOMINIO} AS medio, to_char(n.fecha, 'YYYY-MM') AS mes,
+                   ('PP' = ANY(n.partidos))::int - ('PSOE' = ANY(n.partidos))::int AS d
+            FROM noticias_eval n
+            WHERE n.relevante AND n.partidos IS NOT NULL AND n.fuente = 'gkg' AND n.medio IS NOT NULL
+        ), esp AS (SELECT mes, avg(d) AS esp FROM n GROUP BY 1)
+        SELECT left(n.mes, 4) AS periodo, COUNT(*)::int AS noticias,
+               round((100 * (avg(n.d) - avg(e.esp)))::numeric, 1)::float8 AS inclinacion,
+               round((196 * COALESCE(stddev_samp(n.d) / sqrt(COUNT(*)), 0))::numeric, 1)::float8 AS margen
+        FROM n JOIN esp e USING (mes) WHERE n.medio = %(m)s
+        GROUP BY 1 ORDER BY 1""", {"m": medio}).fetchall()
+    return {"medio": medio, "meses": [dict(f) for f in meses], "anios": [dict(f) for f in anios]}
+
+
+def noticias_de_medio(con, medio, desde=0, limite=20):
+    """Titulares de corrupción de un medio (todos los que la IA confirma como corrupción en
+    España, también opiniones), de los más recientes a los más antiguos. partidos: los
+    implicados, solo en los hechos"""
+    return con.execute(f"""
+        SELECT n.titulo, n.url, n.fecha, i.tipo, i.fase,
+               CASE WHEN i.tipo = 'hecho' THEN i.partidos ELSE '{{}}' END AS partidos,
+               COUNT(*) OVER ()::int AS total
+        FROM noticias n JOIN casos_ia i USING (historia)
+        WHERE n.relevante AND n.fuente = 'gkg' AND i.es AND {_DOMINIO} = %(m)s
+        ORDER BY n.fecha DESC, n.id DESC LIMIT %(limite)s OFFSET %(desde)s""",
+        {"m": medio, "desde": desde, "limite": limite}).fetchall()
