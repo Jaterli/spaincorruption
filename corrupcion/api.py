@@ -5,7 +5,7 @@ from fastapi import FastAPI, Query, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import acusaciones, actualizacion, cache as cache_datos, config, indice, ultimas
+from . import acusaciones, actualizacion, cache as cache_datos, config, indice, oficiales, ultimas
 from . import paginas
 from .config import RAIZ
 from .db import cerrar, conexion, leer_meta
@@ -171,6 +171,16 @@ def noticias(periodo: str | None = None, min_gravedad: float = 1, q: str | None 
 SITIO = "https://spaincorruption.jaterli.com"
 
 
+# ---------- Tribunales (notas oficiales) ----------
+@app.get("/api/tribunales")
+def api_tribunales(todas: bool = False, desde: int = Query(0, ge=0, le=100_000), limite: int = Query(20, ge=1, le=100)):
+    """Noticias judiciales del CGPJ (titular y extracto del RSS), de corrupción salvo todas=true,
+    con el caso de la prensa que cuenta lo mismo"""
+    with conexion() as con:
+        filas = [dict(f) for f in oficiales.lista(con, not todas, desde, limite)]
+    return {"total": filas[0]["total"] if filas else 0, "notas": filas}
+
+
 # ---------- Página de medios ----------
 @app.get("/api/medios/perfil")
 def api_medios_perfil(minimo: int = Query(300, ge=50, le=5000)):
@@ -284,7 +294,7 @@ def sitemap():
         ultima = leer_meta(con, "ultima_actualizacion")
     hoy = (ultima or "")[:10]
     entradas = [("/", hoy, "daily", "1.0"), ("/ultimas-noticias/", hoy, "hourly", "0.9"),
-                ("/partidos/", hoy, "daily", "0.8"), ("/medios/", hoy, "daily", "0.8"), ("/metodologia/", hoy, "weekly", "0.6"), ("/acusaciones/", hoy, "daily", "0.8")] + \
+                ("/partidos/", hoy, "daily", "0.8"), ("/medios/", hoy, "daily", "0.8"), ("/metodologia/", hoy, "weekly", "0.6"), ("/tribunales/", hoy, "daily", "0.8"), ("/acusaciones/", hoy, "daily", "0.8")] + \
         [(r, f, "yearly", "0.3") for r, f in LEGALES.items()]
     urls = "".join(
         f"<url><loc>{SITIO}{ruta}</loc>{f'<lastmod>{fecha}</lastmod>' if fecha else ''}"

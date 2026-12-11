@@ -10,10 +10,11 @@ import { App } from "./App";
 import { MediosApp } from "./medios/MediosApp";
 import { MetodologiaApp } from "./metodologia/MetodologiaApp";
 import { PartidosApp } from "./partidos/PartidosApp";
+import { TribunalesApp } from "./tribunales/TribunalesApp";
 import type { PaginaLegal } from "./components/Pie";
 import { LegalApp } from "./legal/LegalApp";
 
-export function renderizar(pagina: "index" | "partidos" | "medios" | "metodologia" | "acusaciones" | PaginaLegal) {
-  const contenido = pagina === "index" ? <App /> : pagina === "partidos" ? <PartidosApp /> : pagina === "medios" ? <MediosApp /> : pagina === "metodologia" ? <MetodologiaApp /> : pagina === "acusaciones" ? <AcusacionesApp /> : <LegalApp pagina={pagina} />;
+export function renderizar(pagina: "index" | "tribunales" | "partidos" | "medios" | "metodologia" | "acusaciones" | PaginaLegal) {
+  const contenido = pagina === "index" ? <App /> : pagina === "tribunales" ? <TribunalesApp /> : pagina === "partidos" ? <PartidosApp /> : pagina === "medios" ? <MediosApp /> : pagina === "metodologia" ? <MetodologiaApp /> : pagina === "acusaciones" ? <AcusacionesApp /> : <LegalApp pagina={pagina} />;
   return renderToString(<StrictMode>{contenido}</StrictMode>);
 }

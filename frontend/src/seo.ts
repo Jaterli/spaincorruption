@@ -6,7 +6,7 @@ export const SITIO = "https://spaincorruption.jaterli.com";
 export const NOMBRE = "Índice de corrupción en España";
 export const AUTOR = { nombre: "Jaime Terciado", url: "https://jaterli.com" };
 
-export type PaginaSeo = "index" | "partidos" | "medios" | "metodologia" | "acusaciones" | "aviso-legal" | "privacidad" | "cookies";
+export type PaginaSeo = "index" | "tribunales" | "partidos" | "medios" | "metodologia" | "acusaciones" | "aviso-legal" | "privacidad" | "cookies";
 
 interface Meta { titulo: string; descripcion: string; ruta: string }
 
@@ -25,6 +25,11 @@ export const META: Record<PaginaSeo, Meta> = {
     titulo: `Cómo cuenta la corrupción cada medio · ${NOMBRE}`,
     descripcion: "Qué medios españoles cargan sus noticias de corrupción sobre el PP o sobre el PSOE, qué parte son hechos, acusaciones u opinión, qué grandes casos cubren y la ficha de cada medio desde 2019.",
     ruta: "/medios/",
+  },
+  tribunales: {
+    titulo: `Lo que dicen los tribunales sobre la corrupción · ${NOMBRE}`,
+    descripcion: "Sentencias, imputaciones, juicios y archivos de casos de corrupción comunicados por los tribunales (CGPJ), con enlace a la noticia oficial y a cómo lo contó la prensa.",
+    ruta: "/tribunales/",
   },
   metodologia: {
     titulo: `Metodología · ${NOMBRE}`,

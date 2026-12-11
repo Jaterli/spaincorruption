@@ -6,6 +6,7 @@
 export const SECCIONES = [
   ["/", "Índice"],
   ["/ultimas-noticias/", "Últimas noticias"],
+  ["/tribunales/", "Tribunales"],
   ["/partidos/", "Partidos"],
   ["/acusaciones/", "Acusaciones"],
   ["/medios/", "Medios"],

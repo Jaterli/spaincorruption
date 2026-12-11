@@ -113,6 +113,27 @@ CREATE TABLE IF NOT EXISTS casos_acusacion (
     clasificado TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Notas de fuentes oficiales (oficiales.py): hoy, las noticias judiciales del CGPJ (titular y
+-- extracto del RSS, que es lo que distribuye; el texto completo, enlazado). es/tipo/fase/partidos,
+-- del clasificador con IA; historia = el caso de la prensa que cuenta lo mismo
+CREATE TABLE IF NOT EXISTS notas_oficiales (
+    id          BIGSERIAL PRIMARY KEY,
+    fuente      TEXT NOT NULL,
+    url         TEXT UNIQUE NOT NULL,
+    titulo      TEXT NOT NULL,
+    extracto    TEXT,
+    fecha       TIMESTAMPTZ NOT NULL,
+    organo      TEXT,
+    es          BOOLEAN,
+    tipo        TEXT,
+    fase        TEXT,
+    partidos    TEXT[],
+    modelo      TEXT,
+    clasificado TIMESTAMPTZ,
+    historia    TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_notas_oficiales_fecha ON notas_oficiales (fecha DESC) WHERE es;
+
 -- Noticias tal como cuentan en el índice: las reglas (puntuacion.py) deciden qué titulares
 -- hablan de corrupción y la IA (casos_ia) juzga el caso. Cuentan los hechos (gravedad por la
 -- fase, +1 por alto cargo y +1 por millones, como en las reglas) y las acusaciones políticas

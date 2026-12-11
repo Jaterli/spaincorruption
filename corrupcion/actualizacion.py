@@ -23,7 +23,7 @@ import time
 import traceback
 from datetime import date, datetime, timedelta, timezone
 
-from . import acusaciones, cache, clasificador, config, historias, partidos, puntuacion, resumenes
+from . import acusaciones, cache, clasificador, config, oficiales, historias, partidos, puntuacion, resumenes
 from .db import (conexion, guardar_anuales, guardar_fichero_gkg, guardar_meta, insertar_noticias,
                  leer_meta, recalcular_serie_gkg)
 from .fuentes import cgpj, gdelt, gkg, guardian, indices, rss
@@ -103,6 +103,8 @@ def actualizar_rss(log=print, forzar=False):
             _agrupar_recientes(con, log)
             guardar_meta(con, "ultima_rss", _ahora())
             log(f"RSS: {n} noticias nuevas, {p} puntuadas")
+            # Noticias judiciales del CGPJ (sección de tribunales): su RSS también es horario
+            oficiales.actualizar(con, log)
             return n
         except Exception:
             log("Error leyendo RSS:\n" + traceback.format_exc())

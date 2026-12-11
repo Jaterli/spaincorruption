@@ -13,6 +13,7 @@
   python cli.py resumir [--dias 7]                # resumen de los casos recientes (IA)
   python cli.py clasificar [--paralelo 6]         # IA: si es corrupción, tipo, fase y partidos de cada caso
   python cli.py acusaciones [--paralelo 6]        # IA: quién acusa a quién en las acusaciones políticas
+  python cli.py oficiales                         # noticias judiciales del CGPJ: descarga, clasifica y enlaza
   python cli.py partidos [--paralelo 6]           # partido implicado en cada caso (IA)
   python cli.py indice [--granularidad anio]
   python cli.py actualizar                         # lo mismo que hace el servidor cada día
@@ -23,7 +24,7 @@ import argparse
 import sys
 from datetime import date
 
-from corrupcion import acusaciones, actualizacion, clasificador, historias, indice, partidos, puntuacion, resumenes
+from corrupcion import acusaciones, actualizacion, clasificador, oficiales, historias, indice, partidos, puntuacion, resumenes
 from corrupcion.db import conexion, insertar_noticias
 from corrupcion.fuentes import gdelt, gkg_historico, guardian
 
@@ -91,6 +92,11 @@ def cmd_acusaciones(a):
     with conexion() as con:
         acusaciones.clasificar_pendientes(con, max_peticiones=a.max_peticiones, paralelo=a.paralelo,
                                           log=lambda m: print(m, flush=True))
+
+
+def cmd_oficiales(a):
+    with conexion() as con:
+        oficiales.actualizar(con, log=lambda m: print(m, flush=True))
 
 
 def cmd_puntuar(a):
@@ -202,6 +208,9 @@ def main():
     ac.add_argument("--max-peticiones", type=int)
     ac.add_argument("--paralelo", type=int)
     ac.set_defaults(f=cmd_acusaciones)
+
+    sub.add_parser("oficiales", help="noticias judiciales del CGPJ: descarga, clasifica con IA y enlaza con la prensa"
+                   ).set_defaults(f=cmd_oficiales)
 
     pa = sub.add_parser("partidos", help="clasifica con Gemini el partido implicado en cada caso")
     pa.add_argument("--max-peticiones", type=int, help="por defecto, hasta terminar o agotar la cuota")
