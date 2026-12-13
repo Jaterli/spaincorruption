@@ -25,7 +25,11 @@ const enlaceMovil = "block rounded-md px-3 py-2.5 text-[15px] text-texto no-unde
 export function Menu({ actual }: { actual?: Seccion }) {
   return (
     <nav aria-label="Secciones" className="relative mb-6 flex items-center justify-between gap-x-6 border-b border-rejilla pb-3">
-      <a href="/" className="text-[15px] font-bold text-texto no-underline">Índice de corrupción en España</a>
+      <a href="/" className="flex items-center gap-2.5 text-[15px] font-bold text-texto no-underline">
+        {/* El mismo dibujo que el favicon; alt vacío: el nombre ya está al lado */}
+        <img src="/favicon.svg" alt="" width={26} height={26} className="shrink-0" />
+        Índice de corrupción en España
+      </a>
       <ul className="m-0 -mb-px hidden list-none gap-x-5 p-0 text-sm lg:flex">
         {SECCIONES.map(([url, texto]) => (
           <li key={url}>
