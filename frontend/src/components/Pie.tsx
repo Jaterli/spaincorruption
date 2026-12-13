@@ -36,7 +36,7 @@ export function Pie({ actual }: { actual?: PaginaLegal }) {
 
 /** Contenedor común de todas las páginas, con el menú arriba (seccion = la página actual) */
 export const Pagina = ({ seccion, children }: { seccion?: Seccion; children: React.ReactNode }) => (
-  <div className="mx-auto min-h-screen max-w-[1180px] bg-superficie-0 px-[clamp(16px,4vw,48px)] pt-5 pb-16">
+  <div className="mx-auto min-h-screen max-w-[1180px] bg-superficie-0 px-[clamp(16px,4vw,48px)] pt-2 pb-16">
     <Menu actual={seccion} />
     {children}
   </div>

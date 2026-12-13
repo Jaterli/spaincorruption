@@ -88,3 +88,20 @@
   .desliza { @apply overflow-x-auto; }
   .desliza th:first-child, .desliza td:first-child { @apply sticky left-0 z-[1] bg-superficie-1; }
 }
+
+/*
+ * Menú fijo arriba (Menu.tsx y plantillas/base.html). En reposo, logo y nombre grandes; al
+ * desplazarse la página (atributo data-compacto, que pone un script), más pequeños
+ */
+@layer components {
+  .menu { @apply sticky top-0 z-40 bg-superficie-0 pt-3 pb-3 transition-[padding] duration-200; }
+  .menu[data-compacto] { @apply pt-2 pb-2; }
+  .menu-marca img { @apply size-[30px] transition-[width,height] duration-200 sm:size-9; }
+  .menu-marca span { @apply text-[17px] transition-[font-size] duration-200 sm:text-[20px]; }
+  .menu[data-compacto] .menu-marca img { @apply size-6; }
+  .menu[data-compacto] .menu-marca span { @apply text-[15px]; }
+}
+@layer base {
+  /* Al saltar a un ancla, que el menú fijo no tape el principio de la sección */
+  html { scroll-padding-top: 76px; }
+}

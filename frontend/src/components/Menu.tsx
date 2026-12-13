@@ -7,6 +7,8 @@
  * despliega la lista. Es un <details>: se abre y se cierra sin JavaScript, así que funciona
  * igual en el HTML prerenderizado y en la plantilla del servidor.
  */
+import { useEffect, useRef } from "react";
+
 export const SECCIONES = [
   ["/", "Índice"],
   ["/ultimas-noticias/", "Últimas noticias"],
@@ -22,13 +24,28 @@ export type Seccion = (typeof SECCIONES)[number][0];
 const enlace = "whitespace-nowrap border-b-2 border-transparent py-1 text-texto-2 no-underline transition-colors hover:text-texto focus-visible:text-texto";
 const enlaceMovil = "block rounded-md px-3 py-2.5 text-[15px] text-texto no-underline hover:bg-superficie-0";
 
+/** Compacto al bajar más de 40 px; vuelve al tamaño grande al subir por encima de 8 px. Con un
+ *  solo umbral, el cambio de alto del propio menú lo haría oscilar justo en el borde */
+export function alDesplazar(nav: HTMLElement) {
+  const ajustar = () => {
+    const y = window.scrollY;
+    if (y > 40) nav.setAttribute("data-compacto", "");
+    else if (y < 8) nav.removeAttribute("data-compacto");
+  };
+  window.addEventListener("scroll", ajustar, { passive: true });
+  ajustar();
+  return () => window.removeEventListener("scroll", ajustar);
+}
+
 export function Menu({ actual }: { actual?: Seccion }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => (ref.current ? alDesplazar(ref.current) : undefined), []);
   return (
-    <nav aria-label="Secciones" className="relative mb-6 flex items-center justify-between gap-x-6 border-b border-rejilla pb-3">
-      <a href="/" className="flex items-center gap-2.5 text-[15px] font-bold text-texto no-underline">
+    <nav ref={ref} aria-label="Secciones" className="menu mb-6 flex items-center justify-between gap-x-6 border-b border-rejilla">
+      <a href="/" className="menu-marca flex items-center gap-2.5 font-bold text-texto no-underline">
         {/* El mismo dibujo que el favicon; alt vacío: el nombre ya está al lado */}
-        <img src="/favicon.svg" alt="" width={26} height={26} className="shrink-0" />
-        Índice de corrupción en España
+        <img src="/favicon.svg" alt="" width={36} height={36} className="shrink-0" />
+        <span>Índice de corrupción en España</span>
       </a>
       <ul className="m-0 -mb-px hidden list-none gap-x-5 p-0 text-sm lg:flex">
         {SECCIONES.map(([url, texto]) => (

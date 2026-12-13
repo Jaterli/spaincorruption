@@ -14,14 +14,14 @@
 {% endfor %}
 </head>
 <body>
-<div class="mx-auto min-h-screen max-w-[1180px] bg-superficie-0 px-[clamp(16px,4vw,48px)] pt-5 pb-16">
+<div class="mx-auto min-h-screen max-w-[1180px] bg-superficie-0 px-[clamp(16px,4vw,48px)] pt-2 pb-16">
   {# Menú común: el mismo HTML que frontend/src/components/Menu.tsx (cámbialos a la vez). En
      pantallas estrechas, botón de hamburguesa con <details> (sin JavaScript) #}
   {% set secciones = [("/", "Índice"), ("/ultimas-noticias/", "Últimas noticias"), ("/tribunales/", "Tribunales"), ("/partidos/", "Partidos"), ("/acusaciones/", "Acusaciones"), ("/medios/", "Medios"), ("/metodologia/", "Metodología")] %}
-  <nav aria-label="Secciones" class="relative mb-6 flex items-center justify-between gap-x-6 border-b border-rejilla pb-3">
-    <a href="/" class="flex items-center gap-2.5 text-[15px] font-bold text-texto no-underline">
-      <img src="/favicon.svg" alt="" width="26" height="26" class="shrink-0">
-      Índice de corrupción en España
+  <nav aria-label="Secciones" class="menu mb-6 flex items-center justify-between gap-x-6 border-b border-rejilla">
+    <a href="/" class="menu-marca flex items-center gap-2.5 font-bold text-texto no-underline">
+      <img src="/favicon.svg" alt="" width="36" height="36" class="shrink-0">
+      <span>Índice de corrupción en España</span>
     </a>
     <ul class="m-0 -mb-px hidden list-none gap-x-5 p-0 text-sm lg:flex">
       {% for url, texto in secciones %}
@@ -40,6 +40,14 @@
       </ul>
     </details>
   </nav>
+  <script>
+    // Menú compacto al desplazarse (como alDesplazar en Menu.tsx): umbrales distintos para no oscilar
+    (() => {
+      const nav = document.querySelector("nav.menu");
+      const ajustar = () => { const y = scrollY; if (y > 40) nav.setAttribute("data-compacto", ""); else if (y < 8) nav.removeAttribute("data-compacto"); };
+      addEventListener("scroll", ajustar, { passive: true }); ajustar();
+    })();
+  </script>
   {% block contenido %}{% endblock %}
   <footer class="mt-12 border-t border-rejilla pt-5 text-[13px]/relaxed text-texto-2">
     <p class="mb-3.5 max-w-[760px]">Este índice mide la corrupción que aparece en las noticias, no la corrupción real. Los titulares son los que publicaron los medios: aparecer en ellos no implica culpabilidad, y rige la presunción de inocencia.</p>
