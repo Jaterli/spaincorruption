@@ -33,7 +33,7 @@ interface FiltrosProps {
 
 export function Filtros({ granularidad, fuente, onGranularidad, onFuente }: FiltrosProps) {
   return (
-    <div className="my-[18px] flex flex-wrap items-end gap-4" role="group" aria-label="Filtros">
+    <div className="mt-3 mb-[18px] flex flex-wrap items-end gap-4" role="group" aria-label="Filtros de los datos históricos">
       <Campo etiqueta="Periodo">
         <select value={granularidad} onChange={(e) => onGranularidad(e.target.value as Granularidad)}>
           <option value="mes">Mensual</option>

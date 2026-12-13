@@ -71,10 +71,15 @@ export function App() {
     <TooltipProvider>
       <Pagina seccion="/">
         <Cabecera estado={datos?.estado ?? null} />
-        <Filtros granularidad={granularidad} fuente={fuente}
-          onGranularidad={(g) => { setGranularidad(g); setPeriodo(null); }} onFuente={setFuente} />
+        {/* Lo más reciente, arriba; los filtros, pegados a las cifras y gráficos que controlan */}
+        <div className="mt-4"><ActualidadPanel /></div>
+        <section aria-labelledby="titulo-datos" className="mt-7">
+          <h2 id="titulo-datos" className="text-[20px] font-bold tracking-tight">Datos históricos</h2>
+          <p className="mt-0.5 mb-0 text-[13px] text-texto-2">El periodo y la fuente se aplican a las cifras y a los gráficos de índice, casos y partidos.</p>
+          <Filtros granularidad={granularidad} fuente={fuente}
+            onGranularidad={(g) => { setGranularidad(g); setPeriodo(null); }} onFuente={setFuente} />
+        </section>
         {datos ? <Kpis resumen={datos.resumen} serie={datos.serie} enCurso={datos.enCurso} /> : !error && <KpisCargando />}
-        <ActualidadPanel />
         {(error || (datos && !hayDatos && !datos.resumen.total)) && (
           <div className="mb-4 rounded-xl bg-superficie-1 p-5">
             <h2 className="text-[17px] font-bold">Estamos preparando los datos</h2>

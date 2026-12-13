@@ -16,7 +16,7 @@ interface Caso {
 }
 
 /** Alto de la lista: lo que no cabe se ve desplazándose dentro de la tarjeta */
-const ALTO = 420;
+const ALTO = 300;
 const ULTIMAS = 20;
 const NOTAS = 10;
 
