@@ -1,3 +1,4 @@
+import { Spinner } from "../components/Panel";
 import type { Estado, Granularidad, PuntoSerie, Resumen } from "../lib/tipos";
 import { etiquetaPeriodo, num } from "../lib/formato";
 
@@ -50,6 +51,18 @@ export function Filtros({ granularidad, fuente, onGranularidad, onFuente }: Filt
 
 export const Campo = ({ etiqueta, children, className = "" }: { etiqueta: string; children: React.ReactNode; className?: string }) => (
   <label className={`flex flex-col gap-1 text-xs text-texto-2 ${className}`}>{etiqueta}{children}</label>
+);
+
+/** Las cifras clave mientras llegan: los mismos recuadros, con el indicador de carga */
+export const KpisCargando = () => (
+  <section className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(190px,1fr))]" aria-busy="true">
+    {[0, 1, 2, 3].map((i) => (
+      <div key={i} className="flex h-[74px] items-center justify-center rounded-[10px] bg-superficie-1">
+        <Spinner tam={22} />
+      </div>
+    ))}
+    <span className="sr-only" role="status">Cargando las cifras…</span>
+  </section>
 );
 
 /** Cifras clave sobre los paneles */

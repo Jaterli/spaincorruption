@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Panel } from "../components/Panel";
+import { CajaCargando, Panel } from "../components/Panel";
 import { api } from "../lib/api";
 import { TarjetaNota, type NotaOficial } from "../tribunales/TribunalesApp";
 
@@ -14,7 +14,7 @@ export function TribunalesPanel() {
     <Panel id="panel-tribunales" titulo="Lo que dicen los tribunales"
       nota="Las últimas sentencias, imputaciones y juicios de corrupción comunicados por el Consejo General del Poder Judicial."
       accion={<a href="/tribunales/" className="text-[13px]">Ver todas →</a>}>
-      {notas ? notas.map((n) => <TarjetaNota key={n.id} n={n} breve />) : <div className="h-40 animate-pulse rounded-lg bg-rejilla/40" aria-hidden="true" />}
+      {notas ? notas.map((n) => <TarjetaNota key={n.id} n={n} breve />) : <CajaCargando alto={160} />}
     </Panel>
   );
 }

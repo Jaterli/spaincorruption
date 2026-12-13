@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Aviso, Boton, Nota } from "../components/Panel";
+import { Aviso, Boton, CajaCargando, Nota } from "../components/Panel";
 import { Pagina, Pie } from "../components/Pie";
 import { api } from "../lib/api";
 import { num } from "../lib/formato";
@@ -73,7 +73,7 @@ export function TribunalesApp() {
         {error && <Aviso>No se han podido cargar las noticias. Prueba a recargar la página.</Aviso>}
         <section className="rounded-xl bg-superficie-1 px-5 py-1">
           {notas.map((n) => <TarjetaNota key={n.id} n={n} />)}
-          {!notas.length && (cargando || total == null) && <div className="my-4 h-60 animate-pulse rounded-lg bg-rejilla/40" aria-hidden="true" />}
+          {!notas.length && (cargando || total == null) && <CajaCargando alto={240} className="my-4" />}
           {!notas.length && !cargando && total === 0 && <Nota className="!my-4">Todavía no hay noticias judiciales de corrupción.</Nota>}
         </section>
         {total != null && notas.length < total && (

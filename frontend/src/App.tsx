@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { PanelCargando } from "./components/Panel";
+import { PanelCargando, Recargando } from "./components/Panel";
 import { Pagina, Pie } from "./components/Pie";
 import { TooltipProvider } from "./components/Tooltip";
 import { api } from "./lib/api";
 import { completar } from "./lib/formato";
 import type { AnioPartidos, Estado, Gobierno, Granularidad, Medios, PuntoSerie, Resumen } from "./lib/tipos";
-import { Cabecera, Filtros, Kpis } from "./paneles/Cabecera";
+import { Cabecera, Filtros, Kpis, KpisCargando } from "./paneles/Cabecera";
 import { CasosPanel } from "./paneles/CasosPanel";
 import { IndicePanel } from "./paneles/IndicePanel";
 import { MediosPanel } from "./paneles/MediosPanel";
@@ -34,9 +34,12 @@ export function App() {
   const [datos, setDatos] = useState<Datos | null>(null);
   const [error, setError] = useState(false);
   const tituloNoticias = useRef<HTMLHeadingElement>(null);
+  // Recargando tras cambiar un filtro: los gráficos se ven atenuados con el indicador encima
+  const [cargando, setCargando] = useState(true);
 
   useEffect(() => {
     let vigente = true;
+    setCargando(true);
     (async () => {
       const [resumen, serie, estado, gobiernos, partidos, medios] = await Promise.all([
         api<Resumen>("resumen"),
@@ -54,7 +57,8 @@ export function App() {
         serie: completar(serie.filter((d) => !d.parcial), granularidad, VACIO_SERIE),
       });
       setError(false);
-    })().catch((e) => { console.error(e); if (vigente) setError(true); });
+    })().catch((e) => { console.error(e); if (vigente) setError(true); })
+      .finally(() => { if (vigente) setCargando(false); });
     return () => { vigente = false; };
   }, [granularidad, fuente]);
 
@@ -70,7 +74,7 @@ export function App() {
         <Cabecera estado={datos?.estado ?? null} />
         <Filtros granularidad={granularidad} fuente={fuente}
           onGranularidad={(g) => { setGranularidad(g); setPeriodo(null); }} onFuente={setFuente} />
-        {datos && <Kpis resumen={datos.resumen} serie={datos.serie} enCurso={datos.enCurso} />}
+        {datos ? <Kpis resumen={datos.resumen} serie={datos.serie} enCurso={datos.enCurso} /> : !error && <KpisCargando />}
         <UltimasPanel />
         <TribunalesPanel />
         {(error || (datos && !hayDatos && !datos.resumen.total)) && (
@@ -88,13 +92,17 @@ export function App() {
         )}
         {datos && hayDatos && (
           <>
-            <IndicePanel serie={datos.serie} gobiernos={datos.gobiernos} granularidad={granularidad} estado={datos.estado} alPulsar={irAlPeriodo} />
-            <CasosPanel serie={datos.serie} alPulsar={irAlPeriodo} />
+            <Recargando activo={cargando}>
+              <IndicePanel serie={datos.serie} gobiernos={datos.gobiernos} granularidad={granularidad} estado={datos.estado} alPulsar={irAlPeriodo} />
+            </Recargando>
+            <Recargando activo={cargando}>
+              <CasosPanel serie={datos.serie} alPulsar={irAlPeriodo} />
+            </Recargando>
           </>
         )}
         {datos && (
           <>
-            <PartidosPanel partidos={datos.partidos} />
+            <Recargando activo={cargando}><PartidosPanel partidos={datos.partidos} /></Recargando>
             <MediosPanel datos={datos.medios} />
           </>
         )}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BarrasApiladas, type Categoria } from "../components/graficos/BarrasApiladas";
 import { LineChart } from "../components/graficos/LineChart";
-import { Aviso, Boton, Nota, Panel, PanelCargando } from "../components/Panel";
+import { Aviso, Boton, CajaCargando, Nota, Panel, PanelCargando, Recargando } from "../components/Panel";
 import { Pagina, Pie } from "../components/Pie";
 import { Tabla } from "../components/Tabla";
 import { TooltipProvider } from "../components/Tooltip";
@@ -204,10 +204,12 @@ function CasosPanel({ lista }: { lista: string[] }) {
   const [casos, setCasos] = useState<Caso[]>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [cargando, setCargando] = useState(false);
+  const [desdeCero, setDesdeCero] = useState(true);  // la carga en curso empieza de nuevo (otro filtro), no añade
   const peticion = useRef(0);
   const cargar = (desde: number) => {
     const id = ++peticion.current;
     setCargando(true);
+    setDesdeCero(desde === 0);
     api<{ total: number; casos: Caso[] }>("partidos/casos", { partido, orden, desde, limite: POR_PAGINA })
       .then((r) => { if (id !== peticion.current) return; setTotal(r.total); setCasos((c) => (desde ? [...c, ...r.casos] : r.casos)); })
       .finally(() => id === peticion.current && setCargando(false));
@@ -234,6 +236,8 @@ function CasosPanel({ lista }: { lista: string[] }) {
         </label>
         {total != null && <span className="text-[13px] text-texto-2">{num(total)} casos</span>}
       </div>
+      {!casos.length && cargando && <CajaCargando alto={200} />}
+      <Recargando activo={cargando && desdeCero && casos.length > 0}>
       <ul className="m-0 list-none p-0">
         {casos.map((c, i) => (
           <li key={`${c.url}|${i}`} className="border-b border-rejilla py-2.5 last:border-0">
@@ -247,6 +251,7 @@ function CasosPanel({ lista }: { lista: string[] }) {
           </li>
         ))}
       </ul>
+      </Recargando>
       {!casos.length && !cargando && <Nota>No hay casos.</Nota>}
       {total != null && casos.length < total && (
         <div className="mt-2 text-center"><Boton onClick={() => cargar(casos.length)} disabled={cargando}>Ver {POR_PAGINA} más</Boton></div>

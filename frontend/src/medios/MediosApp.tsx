@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BarChart } from "../components/graficos/BarChart";
 import { EnfoqueChart } from "../components/graficos/EnfoqueChart";
-import { Aviso, Boton, Nota, Panel, PanelCargando, Subtitulo } from "../components/Panel";
+import { Aviso, Boton, CajaCargando, Nota, Panel, PanelCargando, Recargando, Subtitulo } from "../components/Panel";
 import { Pagina, Pie } from "../components/Pie";
 import { Tabla } from "../components/Tabla";
 import { TooltipProvider, useTooltip } from "../components/Tooltip";
@@ -40,7 +40,8 @@ export function MediosApp() {
   // Medio de la ficha: el de la dirección (#medio=elmundo.es) o el que más publica
   useEffect(() => {
     const deUrl = new URLSearchParams(location.hash.slice(1)).get("medio");
-    if (deUrl) setMedio(deUrl);
+    // Como lo devuelve el servidor (minúsculas, sin «www.»): si no, la ficha nunca «coincidiría»
+    if (deUrl) setMedio(deUrl.trim().toLowerCase().replace(/^www\./, ""));
   }, []);
   useEffect(() => { if (!medio && perfil?.medios.length) setMedio(perfil.medios[0].medio); }, [perfil, medio]);
   const elegir = (m: string) => {
@@ -63,8 +64,8 @@ export function MediosApp() {
           </select>
         </label>
         {error && <Aviso>No se han podido cargar los datos. Prueba a recargar la página.</Aviso>}
-        {enfoque ? <EnfoquePanel datos={enfoque} elegir={elegir} /> : <PanelCargando titulo={TEXTOS.enfoque.titulo} nota={PANELES.medios.nota(minimo)} alto={620} />}
-        {perfil ? <PerfilPanel perfil={perfil} elegir={elegir} actual={medio} /> : <PanelCargando titulo={TEXTOS.perfil.titulo} nota={TEXTOS.perfil.nota(20)} alto={420} />}
+        {enfoque ? <Recargando activo={enfoque.minimo !== minimo}><EnfoquePanel datos={enfoque} elegir={elegir} /></Recargando> : <PanelCargando titulo={TEXTOS.enfoque.titulo} nota={PANELES.medios.nota(minimo)} alto={620} />}
+        {perfil ? <Recargando activo={perfil.minimo !== minimo}><PerfilPanel perfil={perfil} elegir={elegir} actual={medio} /></Recargando> : <PanelCargando titulo={TEXTOS.perfil.titulo} nota={TEXTOS.perfil.nota(20)} alto={420} />}
         <FichaPanel medio={medio} perfil={perfil} enfoque={enfoque} elegir={elegir} />
         <section id="metodo" className="mb-4 rounded-xl bg-superficie-1 px-5 py-[18px]">
           <h2 className="text-[17px] font-bold">Cómo se calcula</h2>
@@ -152,8 +153,10 @@ function FichaPanel({ medio, perfil, enfoque, elegir }: { medio: string | null; 
   const [ficha, setFicha] = useState<Ficha | null>(null);
   useEffect(() => { if (medio) api<Ficha>("medios/ficha", { medio }).then(setFicha).catch(() => setFicha(null)); }, [medio]);
   const lista = perfil?.medios.map((m) => m.medio).sort() ?? [];
-  const p = perfil?.medios.find((m) => m.medio === medio);
-  const e = enfoque?.medios.find((m) => m.medio === medio);
+  // Mientras llega la ficha de otro medio se sigue viendo la anterior (atenuada), con su nombre y sus datos
+  const visto = ficha?.medio ?? medio;
+  const p = perfil?.medios.find((m) => m.medio === visto);
+  const e = enfoque?.medios.find((m) => m.medio === visto);
   const meses = ficha?.meses.length ? completar(ficha.meses, "mes", { noticias: 0, hechos: 0 }) : [];
   return (
     <Panel id="ficha" titulo={TEXTOS.ficha.titulo} nota={TEXTOS.ficha.nota}
@@ -163,9 +166,9 @@ function FichaPanel({ medio, perfil, enfoque, elegir }: { medio: string | null; 
           {lista.map((m) => <option key={m} value={m}>{m}</option>)}
         </select>
       )}>
-      {!medio || !ficha ? <div className="h-60 animate-pulse rounded-lg bg-rejilla/40" aria-hidden="true" /> : (
-        <>
-          <h3 className="mb-3 text-xl font-bold">{medio}</h3>
+      {!medio || !ficha ? <CajaCargando alto={240} /> : (
+        <Recargando activo={ficha.medio !== medio}>
+          <h3 className="mb-3 text-xl font-bold">{ficha.medio}</h3>
           {p && (
             <p className="mb-4 text-sm">
               <strong className="tabular-nums">{num(p.noticias)}</strong> noticias de corrupción entre {fechaCorta(p.desde)} y {fechaCorta(p.hasta)}:
@@ -176,7 +179,7 @@ function FichaPanel({ medio, perfil, enfoque, elegir }: { medio: string | null; 
           <div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
             <div>
               <Subtitulo>Noticias de corrupción por mes</Subtitulo>
-              <BarChart datos={meses} valor={(d) => d.noticias} nombre={`Noticias de corrupción de ${medio}`} alto={190}
+              <BarChart datos={meses} valor={(d) => d.noticias} nombre={`Noticias de corrupción de ${ficha.medio}`} alto={190}
                 filasTip={(d) => [[num(d.noticias), "noticias"], [num(d.hechos), "de ellas, hechos"]]} />
             </div>
             <div>
@@ -203,8 +206,8 @@ function FichaPanel({ medio, perfil, enfoque, elegir }: { medio: string | null; 
               <Nota className="!mt-2 !mb-0">En negrita, las diferencias mayores que su margen de error del 95 %.</Nota>
             </div>
           )}
-          <Titulares medio={medio} />
-        </>
+          <Titulares medio={ficha.medio} />
+        </Recargando>
       )}
     </Panel>
   );
@@ -244,10 +247,12 @@ function Titulares({ medio }: { medio: string }) {
   const [lista, setLista] = useState<Titular[]>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [cargando, setCargando] = useState(false);
+  const [desdeCero, setDesdeCero] = useState(true);  // la carga en curso empieza de nuevo (otro filtro), no añade
   const peticion = useRef(0);
   const cargar = (desde: number) => {
     const id = ++peticion.current;
     setCargando(true);
+    setDesdeCero(desde === 0);
     api<{ total: number; noticias: Titular[] }>("medios/noticias", { medio, desde, limite: POR_PAGINA })
       .then((r) => { if (id !== peticion.current) return; setTotal(r.total); setLista((l) => (desde ? [...l, ...r.noticias] : r.noticias)); })
       .finally(() => id === peticion.current && setCargando(false));
@@ -256,6 +261,8 @@ function Titulares({ medio }: { medio: string }) {
   return (
     <div className="mt-6">
       <Subtitulo>Sus últimos titulares de corrupción {total != null && <span className="font-normal">({num(total)})</span>}</Subtitulo>
+      {!lista.length && cargando && <CajaCargando alto={200} />}
+      <Recargando activo={cargando && desdeCero && lista.length > 0}>
       <ul className="m-0 list-none p-0">
         {lista.map((t, i) => (
           <li key={`${t.url}|${i}`} className="border-b border-rejilla py-2 last:border-0">
@@ -268,6 +275,7 @@ function Titulares({ medio }: { medio: string }) {
           </li>
         ))}
       </ul>
+      </Recargando>
       {total != null && lista.length < total && (
         <div className="mt-2 text-center"><Boton onClick={() => cargar(lista.length)} disabled={cargando}>Ver {POR_PAGINA} más</Boton></div>
       )}

@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
-import { Boton, BotonEnlace } from "../components/Panel";
+import { Boton, BotonEnlace, CajaCargando, Recargando } from "../components/Panel";
 import { api } from "../lib/api";
 import { etiquetaPeriodo, num } from "../lib/formato";
 import type { Noticia } from "../lib/tipos";
@@ -20,6 +20,7 @@ export const NoticiasPanel = forwardRef<HTMLHeadingElement, Props>(function Noti
   const [total, setTotal] = useState<number | null>(null);
   // true de entrada: en el HTML prerenderizado no debe salir «No hay noticias» antes de cargarlas
   const [cargando, setCargando] = useState(true);
+  const [desdeCero, setDesdeCero] = useState(true);  // la carga en curso empieza de nuevo (otro filtro), no añade
   const peticion = useRef(0);
 
   // La búsqueda espera a que se deje de escribir
@@ -31,6 +32,7 @@ export const NoticiasPanel = forwardRef<HTMLHeadingElement, Props>(function Noti
   const cargar = useCallback(async (desde: number) => {
     const yo = ++peticion.current;  // si llega antes la respuesta de una búsqueda anterior, se ignora
     setCargando(true);
+    setDesdeCero(desde === 0);
     try {
       const nuevas = await api<Noticia[]>("noticias", { periodo, min_gravedad: minGravedad, q: busqueda, orden, limite: POR_PAGINA, desde });
       if (yo !== peticion.current) return;
@@ -76,6 +78,8 @@ export const NoticiasPanel = forwardRef<HTMLHeadingElement, Props>(function Noti
         </Campo>
       </div>
       {/* Tabla en pantallas medianas y grandes; en móvil, una tarjeta por caso (la tabla no cabe) */}
+      {!filas.length && cargando && <CajaCargando alto={200} />}
+      <Recargando activo={cargando && desdeCero && filas.length > 0}>
       <table className="hidden md:table">
         <thead><tr><th>Grav.</th><th>Fecha</th><th>Titular</th><th>Fase</th><th>Medios</th></tr></thead>
         <tbody>
@@ -87,6 +91,7 @@ export const NoticiasPanel = forwardRef<HTMLHeadingElement, Props>(function Noti
         {!filas.length && !cargando && <li className="py-2 text-texto-2">No hay noticias con estos filtros.</li>}
         {filas.map((n) => <Tarjeta key={n.url} n={n} reciente={orden === "recientes"} />)}
       </ul>
+      </Recargando>
       <div className="mt-4 flex flex-col items-center gap-2.5">
         {conTotal && <p className="m-0 text-[13px] text-texto-2" aria-live="polite">{num(filas.length)} de {num(total)} casos</p>}
         {quedan > 0 && (

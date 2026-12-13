@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { LineChart } from "../components/graficos/LineChart";
 import { Matriz } from "../components/graficos/Matriz";
-import { Aviso, Boton, Nota, Panel, PanelCargando } from "../components/Panel";
+import { Aviso, Boton, CajaCargando, Nota, Panel, PanelCargando, Recargando } from "../components/Panel";
 import { Pagina, Pie } from "../components/Pie";
 import { Tabla } from "../components/Tabla";
 import { TooltipProvider } from "../components/Tooltip";
@@ -15,6 +15,7 @@ const SIN = "Sin partido";
 type Via = "nombrado" | "miembro" | "gobierno" | "sin_partido" | "desconocido";
 interface Acusador { quien: string; partido: string | null; via: Via }
 interface Resumen {
+  anio: number | null; solo_nombrados: boolean;
   anios: number[];
   casos: number; con_origen: number; con_destino: number; con_par: number;
   vias: Partial<Record<Via, number>>;
@@ -62,15 +63,18 @@ export function AcusacionesApp() {
   const [anio, setAnio] = useState<number | null>(null);
   const [soloNombrados, setSoloNombrados] = useState(false);
   const [resumen, setResumen] = useState<Resumen | null>(null);
-  const [serie, setSerie] = useState<Mes[] | null>(null);
+  const [serie, setSerie] = useState<{ solo: boolean; meses: Mes[] } | null>(null);
   const [sel, setSel] = useState<{ fila: string; col: string } | null>(null);
   const [error, setError] = useState(false);
+  // El resumen dice con qué filtros se calculó: si no coinciden con los elegidos, se está recargando
+  const recargando = !!resumen && (resumen.anio !== anio || resumen.solo_nombrados !== soloNombrados);
 
   useEffect(() => {
     api<Resumen>("acusaciones", { anio, solo_nombrados: soloNombrados ? "true" : null }).then(setResumen).catch(() => setError(true));
   }, [anio, soloNombrados]);
   useEffect(() => {
-    api<Mes[]>("acusaciones/serie", { solo_nombrados: soloNombrados ? "true" : null }).then(setSerie).catch(() => setError(true));
+    api<Mes[]>("acusaciones/serie", { solo_nombrados: soloNombrados ? "true" : null })
+      .then((meses) => setSerie({ solo: soloNombrados, meses })).catch(() => setError(true));
   }, [soloNombrados]);
 
   return (
@@ -97,9 +101,9 @@ export function AcusacionesApp() {
         </div>
 
         {error && <Aviso>No se han podido cargar los datos. Prueba a recargar la página.</Aviso>}
-        {resumen ? <MatrizPanel r={resumen} sel={sel} setSel={setSel} /> : <PanelCargando titulo={TEXTOS.matriz.titulo} nota={TEXTOS.matriz.nota} alto={320} />}
-        {serie && resumen ? <EvolucionPanel serie={serie} /> : <PanelCargando titulo={TEXTOS.evolucion.titulo} nota={TEXTOS.evolucion.nota} alto={340} />}
-        {resumen ? <AcusadoresPanel r={resumen} /> : <PanelCargando titulo={TEXTOS.acusadores.titulo} nota={TEXTOS.acusadores.nota} alto={300} />}
+        {resumen ? <Recargando activo={recargando}><MatrizPanel r={resumen} sel={sel} setSel={setSel} /></Recargando> : <PanelCargando titulo={TEXTOS.matriz.titulo} nota={TEXTOS.matriz.nota} alto={320} />}
+        {serie && resumen ? <Recargando activo={serie.solo !== soloNombrados}><EvolucionPanel serie={serie.meses} /></Recargando> : <PanelCargando titulo={TEXTOS.evolucion.titulo} nota={TEXTOS.evolucion.nota} alto={340} />}
+        {resumen ? <Recargando activo={recargando}><AcusadoresPanel r={resumen} /></Recargando> : <PanelCargando titulo={TEXTOS.acusadores.titulo} nota={TEXTOS.acusadores.nota} alto={300} />}
         <CasosPanel anio={anio} soloNombrados={soloNombrados} sel={sel} quitar={() => setSel(null)} />
         <Metodo r={resumen} />
         <Pie />
@@ -213,6 +217,7 @@ function CasosPanel({ anio, soloNombrados, sel, quitar }: { anio: number | null;
   const [casos, setCasos] = useState<Caso[]>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [cargando, setCargando] = useState(false);
+  const [desdeCero, setDesdeCero] = useState(true);  // la carga en curso empieza de nuevo (otro filtro), no añade
   const peticion = useRef(0);
   const params = { anio, solo_nombrados: soloNombrados ? "true" : null, origen: sel?.fila ?? null, destino: sel?.col ?? null };
   const clave = JSON.stringify(params);
@@ -220,6 +225,7 @@ function CasosPanel({ anio, soloNombrados, sel, quitar }: { anio: number | null;
   const cargar = (desde: number) => {
     const id = ++peticion.current;
     setCargando(true);
+    setDesdeCero(desde === 0);
     api<{ total: number; casos: Caso[] }>("acusaciones/casos", { ...params, desde, limite: POR_PAGINA })
       .then((r) => { if (id !== peticion.current) return; setTotal(r.total); setCasos((c) => (desde ? [...c, ...r.casos] : r.casos)); })
       .finally(() => id === peticion.current && setCargando(false));
@@ -232,6 +238,8 @@ function CasosPanel({ anio, soloNombrados, sel, quitar }: { anio: number | null;
   return (
     <Panel id="casos" titulo={titulo} nota={<>Pulsa una celda de la matriz para ver solo las de ese par. {total != null && <>{num(total)} casos.</>}</>}
       accion={sel && <button type="button" onClick={quitar} className="cursor-pointer text-[13px] text-texto-2 underline decoration-eje underline-offset-2 hover:text-texto">Ver todas</button>}>
+      {!casos.length && cargando && <CajaCargando alto={200} />}
+      <Recargando activo={cargando && desdeCero && casos.length > 0}>
       <ul className="m-0 list-none p-0">
         {casos.map((c, i) => (
           <li key={`${c.url}|${i}`} className="border-b border-rejilla py-2.5 last:border-0">
@@ -249,6 +257,7 @@ function CasosPanel({ anio, soloNombrados, sel, quitar }: { anio: number | null;
           </li>
         ))}
       </ul>
+      </Recargando>
       {!casos.length && !cargando && <Nota>No hay casos con estos filtros.</Nota>}
       <Nota className="!mt-2">* Partido deducido por la IA (no lo dice el titular).</Nota>
       {total != null && casos.length < total && (

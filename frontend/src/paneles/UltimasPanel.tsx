@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { CajaCargando } from "../components/Panel";
 import { api } from "../lib/api";
 import { colorPartido } from "../lib/partidos";
 
@@ -29,7 +30,7 @@ export function UltimasPanel() {
         <a href="/ultimas-noticias/" className="text-[13px] text-texto-2">Ver todas →</a>
       </div>
       {!casos ? (
-        <div className="h-48 animate-pulse rounded-lg bg-rejilla/40" aria-hidden="true" />
+        <CajaCargando alto={192} />
       ) : (
         <ul className="m-0 list-none divide-y divide-rejilla p-0">
           {casos.map((c) => (
