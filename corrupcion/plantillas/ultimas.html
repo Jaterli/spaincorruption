@@ -60,31 +60,9 @@
           </details>
           {% endif %}
         </p>
-        {% set enlace = sitio ~ c.url %}
-        <div class="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-texto-2">
-          <span>Compartir:</span>
-          <button type="button" data-copiar="{{ enlace }}" class="cursor-pointer text-texto-2 underline decoration-eje underline-offset-2 hover:text-texto">Copiar enlace</button>
-          <a href="https://wa.me/?text={{ (c.resumen ~ ' ' ~ enlace)|urlq }}" target="_blank" rel="noopener" class="text-texto-2">WhatsApp</a>
-          <a href="https://x.com/intent/post?text={{ c.resumen|urlq }}&amp;url={{ enlace|urlq }}" target="_blank" rel="noopener" class="text-texto-2">X</a>
-          <a href="https://t.me/share/url?url={{ enlace|urlq }}&amp;text={{ c.resumen|urlq }}" target="_blank" rel="noopener" class="text-texto-2">Telegram</a>
-        </div>
       </article>
     </li>
     {% endfor %}
   </ol>
 </main>
-{% endblock %}
-
-{% block scripts %}
-<script>
-  // «Copiar enlace»: sin librerías ni servicios de terceros
-  document.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-copiar]");
-    if (!b) return;
-    navigator.clipboard.writeText(b.dataset.copiar).then(() => {
-      b.textContent = "Enlace copiado";
-      setTimeout(() => { b.textContent = "Copiar enlace"; }, 2000);
-    });
-  });
-</script>
 {% endblock %}

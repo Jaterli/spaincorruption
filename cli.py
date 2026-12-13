@@ -10,7 +10,7 @@
   python cli.py puntuar [--puntuador gemini] [--limite 500] [--repuntuar]
   python cli.py agrupar [--desde 2026-01-01]      # une los titulares parecidos en un caso
   python cli.py ocultar /caso/...-3f9a1c2b7e/      # retira un caso (rectificación); --mostrar lo deshace
-  python cli.py resumir [--dias 7]                # resumen de los casos recientes (IA)
+  python cli.py resumir [--dias 7] [--revisar-publicados]  # titulares propios de los casos recientes (IA)
   python cli.py clasificar [--paralelo 6]         # IA: si es corrupción, tipo, fase y partidos de cada caso
   python cli.py acusaciones [--paralelo 6]        # IA: quién acusa a quién en las acusaciones políticas
   python cli.py oficiales                         # noticias judiciales del CGPJ: descarga, clasifica y enlaza
@@ -68,6 +68,8 @@ def cmd_agrupar(a):
 
 def cmd_resumir(a):
     with conexion() as con:
+        if a.revisar_publicados:
+            resumenes.revisar_publicados(con, dias=a.dias, log=lambda m: print(m, flush=True))
         resumenes.resumir_pendientes(con, dias=a.dias)
 
 
@@ -192,6 +194,8 @@ def main():
 
     rs = sub.add_parser("resumir", help="redacta con IA el resumen de los casos recientes (últimas noticias)")
     rs.add_argument("--dias", type=int, default=resumenes.DIAS)
+    rs.add_argument("--revisar-publicados", action="store_true",
+                    help="antes, pasa los titulares ya publicados por la revisión vigente y retira los que no la superen")
     rs.set_defaults(f=cmd_resumir)
 
     oc = sub.add_parser("ocultar", help="retira un caso de la web (petición de rectificación)")

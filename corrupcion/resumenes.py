@@ -80,24 +80,50 @@ ESQUEMA_REVISION = {
         "properties": {"i": {"type": "integer"}, "ok": {"type": "boolean"}, "motivo": {"type": "string"}}}}},
 }
 
-PROMPT_REVISION = """Revisas titulares que resumen otros titulares de prensa sobre corrupción. Para cada
-caso, compara el TEXTO con los TITULARES originales y responde si el texto es fiel.
+# Revisión endurecida (diciembre de 2026): con la anterior, en una muestra de 200 casos, un 5 % de
+# los titulares aceptados cambiaba el sentido o añadía datos («exculpa» → «absolución», «exigir»
+# sobornos → «cobrarlos», nombres y circunstancias inventados); con esta y razonamiento alto
+# (modelo_revision), se detectaron 8 de esos 10 errores
+PROMPT_REVISION = """Eres un verificador muy estricto. Comparas un TEXTO (un titular redactado a partir de otros)
+con los TITULARES originales de prensa sobre corrupción. Solo pueden aparecer hechos que estén en
+los titulares. Un error puede acabar en una demanda: ante la duda, ok = false.
 
-ok = false si el texto:
-- añade cualquier dato que no esté en los titulares: nombres, cargos o profesiones («exfiscal»,
-  «empresario»...), relaciones entre personas, instituciones, cifras, fechas, lugares o quién hizo qué;
-- cambia un dato: otro tribunal u organismo, otra cifra, otra persona;
-- presenta la situación judicial más grave o más leve que los titulares (p. ej. «condenado» si
-  solo está investigado, o un hecho como probado si los titulares dicen «presunto»);
-- presenta como hecho lo que en los titulares es una opinión o acusación de alguien (un titular
-  que empieza por un nombre y dos puntos suele ser una columna de opinión: debe atribuirse).
-Reformular con otras palabras, resumir u omitir detalles NO es motivo para rechazar.
+ok = false si el TEXTO:
+1. Añade cualquier dato: un nombre propio (aunque sea cierto), un cargo o profesión, el nombre de un
+   caso («caso Leire»), una institución o su nombre completo («Audiencia Provincial» si el titular
+   dice «Audiencia»), el lugar o el momento («en una entrevista», «en el juicio», «ante el juez»),
+   una cifra, una fecha, un motivo, o cómo se siente o se presenta alguien («se presenta como víctima»).
+2. Cambia la fase o la situación judicial: «exculpa», «desimputa» o «archiva» no son «absuelve»;
+   «investigado» no es «imputado» ni «procesado»; «acusado» no es «condenado»; «pide» no es «decide»;
+   «sentencia» no es «sentencia firme»; la calidad en que alguien declara (testigo, investigado) no
+   puede añadirse.
+3. Cambia el verbo de modo que cambie el hecho: «exigir» sobornos no es «cobrarlos»; «allanar» no es
+   «ampliar»; «desmantelar» no es «configurar»; «se revuelve contra la corrupción» no es «rechaza
+   acusaciones»; «intentar» no es «conseguir».
+4. Cambia quién hace qué o la fuente: quién firma, quién informa, quién acusa, quién recibe.
+5. Presenta como hecho lo que en los titulares es una opinión, una acusación o una cita de alguien.
+6. No se entiende o es ambiguo de forma que puede leerse con otro sentido.
+
+Reformular con otras palabras, cambiar el orden, resumir u omitir detalles NO es motivo para
+rechazar. Comprueba cada nombre, cargo, institución, verbo y circunstancia del TEXTO contra los
+TITULARES antes de responder.
 
 Devuelve SOLO este JSON, una entrada por caso y en el mismo orden (motivo: vacío si ok es true):
 {{"r": [{{"i": 1, "ok": true, "motivo": ""}}]}}
 
 Casos:
 {casos}"""
+
+
+def modelo_revision():
+    """REVISION_MODELO o, si no, el modelo configurado con razonamiento alto: en la muestra, con
+    «medium» se escapaban más errores (6 de 10 detectados frente a 8) al mismo coste"""
+    from .partidos import modelo_configurado
+    elegido = config.get("REVISION_MODELO")
+    if elegido:
+        return elegido
+    m = modelo_configurado()
+    return m if m.startswith("gemini:") else m.partition("@")[0] + "@high"
 
 
 def pendientes(con, dias=DIAS):
@@ -138,7 +164,8 @@ def revisar_lote(casos, textos, modelo=None):
     for i, (c, t) in enumerate(zip(casos, textos), 1):
         originales = "\n".join(f"- {x[:300]}" for x in c["titulos"])
         bloques.append(f"Caso {i}\nTITULARES:\n{originales}\nTEXTO: {t}")
-    respuesta = pedir_json(PROMPT_REVISION.format(casos="\n\n".join(bloques)), ESQUEMA_REVISION, "revision", modelo)
+    respuesta = pedir_json(PROMPT_REVISION.format(casos="\n\n".join(bloques)), ESQUEMA_REVISION, "revision",
+                           modelo or modelo_revision())
     veredictos = {int(e["i"]): (bool(e["ok"]), e.get("motivo") or "") for e in respuesta["r"]}
     if len(veredictos) != len(casos):
         raise ValueError(f"la revisión devolvió {len(veredictos)} veredictos para {len(casos)} casos")
@@ -211,3 +238,34 @@ def resumir_pendientes(con, max_peticiones=None, dias=DIAS, log=print):
         time.sleep(pausa)
     log(f"Resúmenes: {hechos} casos redactados con {modelo}, {len(casos) - hechos} pendientes")
     return hechos
+
+
+def revisar_publicados(con, dias=DIAS, log=print):
+    """Pasa por la revisión vigente los titulares ya publicados en la sección. Los que no la
+    superan dejan de mostrarse (revisado = false) y se vuelven a redactar en la siguiente pasada.
+    Para aplicar a lo ya publicado un criterio de revisión nuevo"""
+    filas = con.execute("""
+        WITH recientes AS (
+            SELECT DISTINCT historia FROM noticias_eval WHERE relevante AND fecha >= current_date - %s::int
+        )
+        SELECT r.historia, r.resumen, array_agg(DISTINCT n.titulo) AS titulos
+        FROM casos_resumen r JOIN recientes USING (historia) JOIN noticias_eval n USING (historia)
+        WHERE r.revisado AND n.relevante
+        GROUP BY 1, 2""", [dias]).fetchall()
+    casos = [{"historia": f["historia"], "titulos": f["titulos"][:MAX_TITULARES], "resumen": f["resumen"]} for f in filas]
+    retirados = 0
+    for k in range(0, len(casos), LOTE):
+        lote = casos[k:k + LOTE]
+        try:
+            veredictos = revisar_lote(lote, [c["resumen"] for c in lote])
+        except Exception as e:
+            log(f"Revisión de publicados: lote fallido ({e})")
+            continue
+        malos = [(c, m) for c, (ok, m) in zip(lote, veredictos) if not ok]
+        for c, motivo in malos:
+            log(f"  retirado: {c['resumen'][:90]} — {motivo[:120]}")
+        if malos:
+            con.execute("UPDATE casos_resumen SET revisado = false WHERE historia = ANY(%s)", [[c["historia"] for c, _ in malos]])
+        retirados += len(malos)
+    log(f"Revisión de publicados: {len(casos)} titulares revisados, {retirados} retirados (se redactarán de nuevo)")
+    return retirados

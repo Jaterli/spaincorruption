@@ -11,8 +11,7 @@ import { IndicePanel } from "./paneles/IndicePanel";
 import { MediosPanel } from "./paneles/MediosPanel";
 import { NoticiasPanel } from "./paneles/NoticiasPanel";
 import { PartidosPanel } from "./paneles/PartidosPanel";
-import { TribunalesPanel } from "./paneles/TribunalesPanel";
-import { UltimasPanel } from "./paneles/UltimasPanel";
+import { ActualidadPanel } from "./paneles/ActualidadPanel";
 import { PANELES } from "./paneles/textos";
 
 interface Datos {
@@ -75,8 +74,7 @@ export function App() {
         <Filtros granularidad={granularidad} fuente={fuente}
           onGranularidad={(g) => { setGranularidad(g); setPeriodo(null); }} onFuente={setFuente} />
         {datos ? <Kpis resumen={datos.resumen} serie={datos.serie} enCurso={datos.enCurso} /> : !error && <KpisCargando />}
-        <UltimasPanel />
-        <TribunalesPanel />
+        <ActualidadPanel />
         {(error || (datos && !hayDatos && !datos.resumen.total)) && (
           <div className="mb-4 rounded-xl bg-superficie-1 p-5">
             <h2 className="text-[17px] font-bold">Estamos preparando los datos</h2>

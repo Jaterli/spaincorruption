@@ -11,7 +11,6 @@ from datetime import date, datetime, time, timezone
 from email.utils import format_datetime
 from functools import lru_cache
 from html import escape
-from urllib.parse import quote
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
@@ -30,7 +29,6 @@ entorno = Environment(loader=FileSystemLoader(PLANTILLAS), autoescape=select_aut
                       trim_blocks=True, lstrip_blocks=True)
 entorno.filters["fecha_larga"] = lambda d: f"{d.day} de {MESES[d.month - 1]} de {d.year}"
 entorno.filters["color_partido"] = lambda p: f"var({COLORES.get(p, '--otro')})"
-entorno.filters["urlq"] = lambda s: quote(s, safe="")
 
 
 @lru_cache(maxsize=1)
