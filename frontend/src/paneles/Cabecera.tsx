@@ -11,9 +11,10 @@ export function Cabecera({ estado }: { estado: Estado | null }) {
     : estado?.estado === "actualizando" ? "Descargando datos por primera vez…" : "";
   return (
     <header>
-      <h1 className="mb-1 text-[28px] font-bold tracking-tight">Índice de corrupción en España</h1>
+      {/* El nombre de la web ya está en el menú: el título dice qué mide */}
+      <h1 className="mb-1 text-[24px]/tight font-bold tracking-tight sm:text-[28px]">Cuánta corrupción publica la prensa española, mes a mes</h1>
       <p className="mb-3 text-texto-2">
-        Cuánta corrupción publica la prensa española, mes a mes desde 2019: casos y su gravedad, partidos implicados, enfoque de cada medio y comparación con los datos del CGPJ.
+        Casos y su gravedad, partidos implicados, enfoque de cada medio y comparación con los datos del CGPJ, desde 2019.
       </p>
       {texto && <p className="m-0 text-xs text-texto-2">{texto}</p>}
     </header>
