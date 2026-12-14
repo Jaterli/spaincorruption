@@ -1,25 +1,6 @@
 import { Spinner } from "../components/Panel";
-import type { Estado, Granularidad, PuntoSerie, Resumen } from "../lib/tipos";
+import type { Granularidad, PuntoSerie, Resumen } from "../lib/tipos";
 import { etiquetaPeriodo, num } from "../lib/formato";
-
-export function Cabecera({ estado }: { estado: Estado | null }) {
-  const fecha = estado?.ultima_actualizacion
-    ? new Date(estado.ultima_actualizacion).toLocaleString("es-ES", { dateStyle: "long", timeStyle: "short" })
-    : null;
-  const texto = fecha
-    ? `Datos actualizados el ${fecha}. Se actualizan automáticamente cada día.`
-    : estado?.estado === "actualizando" ? "Descargando datos por primera vez…" : "";
-  return (
-    <header>
-      {/* El nombre de la web ya está en el menú: el título dice qué mide */}
-      <h1 className="mb-1 text-[24px]/tight font-bold tracking-tight sm:text-[28px]">Cuánta corrupción publica la prensa española, mes a mes</h1>
-      <p className="mb-3 text-texto-2">
-        Casos y su gravedad, partidos implicados, enfoque de cada medio y comparación con los datos del CGPJ, desde 2019.
-      </p>
-      {texto && <p className="m-0 text-xs text-texto-2">{texto}</p>}
-    </header>
-  );
-}
 
 export const FUENTES = [
   ["", "Todas"], ["gkg", "GDELT (ficheros GKG)"], ["gdelt", "GDELT (API)"], ["rss", "RSS de medios españoles"], ["guardian", "The Guardian"],

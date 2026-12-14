@@ -5,7 +5,8 @@ import { TooltipProvider } from "./components/Tooltip";
 import { api } from "./lib/api";
 import { completar } from "./lib/formato";
 import type { AnioPartidos, Estado, Gobierno, Granularidad, Medios, PuntoSerie, Resumen } from "./lib/tipos";
-import { Cabecera, Filtros, Kpis, KpisCargando } from "./paneles/Cabecera";
+import { Filtros, Kpis, KpisCargando } from "./paneles/Cabecera";
+import { Hero } from "./paneles/Hero";
 import { CasosPanel } from "./paneles/CasosPanel";
 import { IndicePanel } from "./paneles/IndicePanel";
 import { MediosPanel } from "./paneles/MediosPanel";
@@ -70,7 +71,7 @@ export function App() {
   return (
     <TooltipProvider>
       <Pagina seccion="/">
-        <Cabecera estado={datos?.estado ?? null} />
+        <Hero estado={datos?.estado ?? null} />
         {/* Lo más reciente, arriba; los filtros, pegados a las cifras y gráficos que controlan */}
         <div className="mt-4"><ActualidadPanel /></div>
         <section aria-labelledby="titulo-datos" className="mt-7">
