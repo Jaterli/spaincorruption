@@ -1,5 +1,6 @@
 import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
 import { Boton, BotonEnlace, CajaCargando, Recargando } from "../components/Panel";
+import { guardar, leer } from "../lib/almacen";
 import { api } from "../lib/api";
 import { etiquetaPeriodo, num } from "../lib/formato";
 import type { Noticia } from "../lib/tipos";
@@ -7,15 +8,37 @@ import { Campo } from "./Cabecera";
 
 const POR_PAGINA = 20;
 const TITULOS = { graves: "Noticias más graves", recientes: "Noticias más recientes", difundidos: "Noticias más difundidas" };
+type Orden = keyof typeof TITULOS;
+
+/** Los filtros del panel se recuerdan en el navegador (no el periodo: es una selección puntual
+ *  desde el gráfico). Valores fuera de las opciones se descartan */
+const CLAVE_FILTROS = "noticias-filtros-v1";
+const GRAVEDADES = ["1", "5", "8", "9"];
+interface Filtros { gravedad: string; orden: Orden; texto: string }
 
 interface Props { periodo: string | null; onQuitarPeriodo: () => void }
 
 /** Casos de 20 en 20 (un caso por fila: el mismo titular en varios medios va junto) */
 export const NoticiasPanel = forwardRef<HTMLHeadingElement, Props>(function NoticiasPanel({ periodo, onQuitarPeriodo }, refTitulo) {
+  // Valores por defecto en el primer render (igual que el HTML prerenderizado); los guardados se
+  // recuperan justo después, y hasta entonces no se piden noticias (listo)
   const [minGravedad, setMinGravedad] = useState("8");
-  const [orden, setOrden] = useState<"graves" | "recientes" | "difundidos">("graves");
+  const [orden, setOrden] = useState<Orden>("graves");
   const [texto, setTexto] = useState("");
   const [busqueda, setBusqueda] = useState("");
+  const [listo, setListo] = useState(false);
+  useEffect(() => {
+    const g = leer<Filtros>(CLAVE_FILTROS);
+    if (g) {
+      if (g.gravedad && GRAVEDADES.includes(g.gravedad)) setMinGravedad(g.gravedad);
+      if (g.orden && g.orden in TITULOS) setOrden(g.orden);
+      if (typeof g.texto === "string") { setTexto(g.texto); setBusqueda(g.texto.trim()); }
+    }
+    setListo(true);
+  }, []);
+  useEffect(() => {
+    if (listo) guardar(CLAVE_FILTROS, { gravedad: minGravedad, orden, texto } satisfies Filtros);
+  }, [listo, minGravedad, orden, texto]);
   const [filas, setFilas] = useState<Noticia[]>([]);
   const [total, setTotal] = useState<number | null>(null);
   // true de entrada: en el HTML prerenderizado no debe salir «No hay noticias» antes de cargarlas
@@ -45,7 +68,7 @@ export const NoticiasPanel = forwardRef<HTMLHeadingElement, Props>(function Noti
     }
   }, [periodo, minGravedad, busqueda, orden]);
 
-  useEffect(() => { void cargar(0); }, [cargar]);
+  useEffect(() => { if (listo) void cargar(0); }, [cargar, listo]);
 
   const conTotal = total != null && total > 0;
   const quedan = conTotal ? total - filas.length : filas.length && filas.length % POR_PAGINA === 0 ? POR_PAGINA : 0;
@@ -66,7 +89,7 @@ export const NoticiasPanel = forwardRef<HTMLHeadingElement, Props>(function Noti
           </select>
         </Campo>
         <Campo etiqueta="Ordenar por">
-          <select value={orden} onChange={(e) => setOrden(e.target.value as typeof orden)}
+          <select value={orden} onChange={(e) => setOrden(e.target.value as Orden)}
             title="Más graves: gravedad y, a igualdad, los que publicaron más medios. Más recientes: la última noticia de cada caso. Más difundidos: cuántos medios lo publicaron.">
             <option value="graves">Más graves</option>
             <option value="recientes">Más recientes</option>
