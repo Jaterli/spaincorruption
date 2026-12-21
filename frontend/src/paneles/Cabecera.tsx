@@ -1,5 +1,5 @@
 import { Spinner } from "../components/Panel";
-import type { Granularidad, PuntoSerie, Resumen } from "../lib/tipos";
+import type { PuntoSerie, Resumen } from "../lib/tipos";
 import { etiquetaPeriodo, num } from "../lib/formato";
 
 export const FUENTES = [
@@ -7,21 +7,14 @@ export const FUENTES = [
 ] as const;
 
 interface FiltrosProps {
-  granularidad: Granularidad;
   fuente: string;
-  onGranularidad: (g: Granularidad) => void;
   onFuente: (f: string) => void;
 }
 
-export function Filtros({ granularidad, fuente, onGranularidad, onFuente }: FiltrosProps) {
+/** Filtro de los datos históricos de la portada (la serie es siempre mensual) */
+export function Filtros({ fuente, onFuente }: FiltrosProps) {
   return (
     <div className="mt-3 mb-[18px] flex flex-wrap items-end gap-4" role="group" aria-label="Filtros de los datos históricos">
-      <Campo etiqueta="Periodo">
-        <select value={granularidad} onChange={(e) => onGranularidad(e.target.value as Granularidad)}>
-          <option value="mes">Mensual</option>
-          <option value="anio">Anual</option>
-        </select>
-      </Campo>
       <Campo etiqueta="Fuente">
         <select value={fuente} onChange={(e) => onFuente(e.target.value)}>
           {FUENTES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}

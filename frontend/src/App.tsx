@@ -4,7 +4,7 @@ import { Pagina, Pie } from "./components/Pie";
 import { TooltipProvider } from "./components/Tooltip";
 import { api } from "./lib/api";
 import { completar } from "./lib/formato";
-import type { AnioPartidos, Estado, Gobierno, Granularidad, Medios, PuntoSerie, Resumen } from "./lib/tipos";
+import type { AnioPartidos, Estado, Gobierno, Medios, PuntoSerie, Resumen } from "./lib/tipos";
 import { Filtros, Kpis, KpisCargando } from "./paneles/Cabecera";
 import { Hero } from "./paneles/Hero";
 import { CasosPanel } from "./paneles/CasosPanel";
@@ -28,7 +28,7 @@ interface Datos {
 const VACIO_SERIE = { historias: 0, noticias: 0, carga: 0, gravedad: null, graves: 0, indice: 0 };
 
 export function App() {
-  const [granularidad, setGranularidad] = useState<Granularidad>("mes");
+  // Siempre mensual: con los años que hay (desde 2019), la vista anual dejaba la línea con 7 u 8 puntos
   const [fuente, setFuente] = useState("");
   const [periodo, setPeriodo] = useState<string | null>(null);
   const [datos, setDatos] = useState<Datos | null>(null);
@@ -43,7 +43,7 @@ export function App() {
     (async () => {
       const [resumen, serie, estado, gobiernos, partidos, medios] = await Promise.all([
         api<Resumen>("resumen"),
-        api<PuntoSerie[]>("serie", { granularidad, fuente }),
+        api<PuntoSerie[]>("serie", { granularidad: "mes", fuente }),
         api<Estado>("estado"),
         api<Gobierno[]>("gobiernos", { fuente }),
         api<AnioPartidos[]>("partidos", { fuente }),
@@ -54,13 +54,13 @@ export function App() {
         resumen, estado, gobiernos, partidos, medios,
         // El periodo en curso no se dibuja: un mes a medias parecería una caída
         enCurso: serie.find((d) => d.parcial) ?? null,
-        serie: completar(serie.filter((d) => !d.parcial), granularidad, VACIO_SERIE),
+        serie: completar(serie.filter((d) => !d.parcial), "mes", VACIO_SERIE),
       });
       setError(false);
     })().catch((e) => { console.error(e); if (vigente) setError(true); })
       .finally(() => { if (vigente) setCargando(false); });
     return () => { vigente = false; };
-  }, [granularidad, fuente]);
+  }, [fuente]);
 
   const irAlPeriodo = (d: { periodo: string }) => {
     setPeriodo(d.periodo);
@@ -76,9 +76,8 @@ export function App() {
         <div className="mt-4"><ActualidadPanel /></div>
         <section aria-labelledby="titulo-datos" className="mt-7">
           <h2 id="titulo-datos" className="text-[20px] font-bold tracking-tight">Datos históricos</h2>
-          <p className="mt-0.5 mb-0 text-[13px] text-texto-2">El periodo y la fuente se aplican a las cifras y a los gráficos de índice, casos y partidos.</p>
-          <Filtros granularidad={granularidad} fuente={fuente}
-            onGranularidad={(g) => { setGranularidad(g); setPeriodo(null); }} onFuente={setFuente} />
+          <p className="mt-0.5 mb-0 text-[13px] text-texto-2">La fuente se aplica a las cifras y a los gráficos de índice, casos y partidos.</p>
+          <Filtros fuente={fuente} onFuente={(f) => { setFuente(f); setPeriodo(null); }} />
         </section>
         {datos ? <Kpis resumen={datos.resumen} serie={datos.serie} enCurso={datos.enCurso} /> : !error && <KpisCargando />}
         {(error || (datos && !hayDatos && !datos.resumen.total)) && (
@@ -97,7 +96,7 @@ export function App() {
         {datos && hayDatos && (
           <>
             <Recargando activo={cargando}>
-              <IndicePanel serie={datos.serie} gobiernos={datos.gobiernos} granularidad={granularidad} estado={datos.estado} alPulsar={irAlPeriodo} />
+              <IndicePanel serie={datos.serie} gobiernos={datos.gobiernos} estado={datos.estado} alPulsar={irAlPeriodo} />
             </Recargando>
             <Recargando activo={cargando}>
               <CasosPanel serie={datos.serie} alPulsar={irAlPeriodo} />

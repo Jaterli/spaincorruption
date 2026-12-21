@@ -2,18 +2,17 @@ import { LineChart } from "../components/graficos/LineChart";
 import { Aviso, Panel } from "../components/Panel";
 import { Tabla } from "../components/Tabla";
 import { etiquetaPeriodo, num } from "../lib/formato";
-import type { Estado, Gobierno, Granularidad, PuntoSerie } from "../lib/tipos";
+import type { Estado, Gobierno, PuntoSerie } from "../lib/tipos";
 import { PANELES } from "./textos";
 
 interface Props {
   serie: PuntoSerie[];
   gobiernos: Gobierno[];
-  granularidad: Granularidad;
   estado: Estado | null;
   alPulsar: (d: PuntoSerie) => void;
 }
 
-export function IndicePanel({ serie, gobiernos, granularidad, estado, alPulsar }: Props) {
+export function IndicePanel({ serie, gobiernos, estado, alPulsar }: Props) {
   const relleno = estado && !estado.historico_completo && estado.historico_desde
     ? new Date(estado.historico_desde).toLocaleDateString("es-ES", { month: "long", year: "numeric" })
     : null;
@@ -26,9 +25,7 @@ export function IndicePanel({ serie, gobiernos, granularidad, estado, alPulsar }
       )}>
       {relleno && <Aviso>Histórico en construcción: ya hay datos desde {relleno}. Se irá completando en los próximos días.</Aviso>}
       <LineChart datos={serie} valor={(d) => d.indice} nombre="Índice" referencia={100} alPulsar={alPulsar}
-        bandas={granularidad === "mes"
-          ? gobiernos.map((g) => ({ desde: g.primer_mes, hasta: g.ultimo_mes, nombre: g.nombre, titulo: `${g.nombre} (${g.partidos})` }))
-          : []}
+        bandas={gobiernos.map((g) => ({ desde: g.primer_mes, hasta: g.ultimo_mes, nombre: g.nombre, titulo: `${g.nombre} (${g.partidos})` }))}
         filasTip={(d) => [[num(d.indice, 1), "índice", true], [num(d.historias), "casos"], [num(d.graves), "condenas (≥8)"],
           ...(d.titulares ? [[num(d.titulares), "titulares de prensa"] as [string, string]] : [])]} />
       <Gobiernos gobiernos={gobiernos} />

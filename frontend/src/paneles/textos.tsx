@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 export const PANELES = {
   indice: {
     titulo: "Histórico del nivel de corrupción",
-    nota: "100 = nivel medio de todo el periodo. Suma la gravedad de los casos de cada mes o año, la divide entre los titulares de prensa publicados ese periodo y la compara con esa media. Las bandas marcan cada Gobierno (en la vista mensual). Pulsa un punto para ver sus noticias. El mes o año en curso se añade cuando termina.",
+    nota: "100 = nivel medio de todo el periodo. Suma la gravedad de los casos de cada mes, la divide entre los titulares de prensa publicados ese mes y la compara con esa media. Las bandas marcan cada Gobierno. Pulsa un punto para ver sus noticias. El mes en curso se añade cuando termina.",
     alto: 400,
   },
   casos: {
