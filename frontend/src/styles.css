@@ -104,4 +104,8 @@
 @layer base {
   /* Al saltar a un ancla, que el menú fijo no tape el principio de la sección */
   html { scroll-padding-top: 76px; }
+  /* Barra de desplazamiento siempre presente: si no, las páginas cortas (sin barra) quedan unos
+     píxeles más a la derecha que las largas y todo salta al cambiar de página. (scrollbar-gutter:
+     stable no reservaba el hueco en Chrome; con barras superpuestas, móvil o macOS, no cambia nada) */
+  html { overflow-y: scroll; }
 }

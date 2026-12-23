@@ -66,10 +66,12 @@ export function TribunalesApp() {
 
   return (
     <Pagina seccion="/tribunales/">
-      <main className="max-w-[820px]">
-        <h1 className="mb-2 text-[28px] font-bold tracking-tight">{TEXTOS.titulo}</h1>
-        <p className="mb-3 text-texto-2">{TEXTOS.entradilla}</p>
-        <p className="mb-4 border-l-[3px] border-eje pl-3 text-[13px] text-texto-2">{TEXTOS.aviso}</p>
+      <main>
+        <header className="mb-5 max-w-[820px]">
+          <h1 className="mb-2 text-[28px] font-bold tracking-tight">{TEXTOS.titulo}</h1>
+          <p className="mb-3 text-texto-2">{TEXTOS.entradilla}</p>
+          <p className="m-0 border-l-[3px] border-eje pl-3 text-[13px] text-texto-2">{TEXTOS.aviso}</p>
+        </header>
         {error && <Aviso>No se han podido cargar las noticias. Prueba a recargar la página.</Aviso>}
         <section className="rounded-xl bg-superficie-1 px-5 py-1">
           {notas.map((n) => <TarjetaNota key={n.id} n={n} />)}

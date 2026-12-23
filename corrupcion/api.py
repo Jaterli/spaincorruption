@@ -259,8 +259,10 @@ def pagina_ultimas(orden: str = Query("recientes", pattern="^(recientes|difundid
     with conexion() as con:
         casos = ultimas.casos(con, orden)
     html = paginas.ultimas(casos, orden, SITIO)
-    # La caché del proxy/navegador, corta: la página cambia con cada actualización
-    return HTMLResponse(html, headers={"Cache-Control": "public, max-age=300"})
+    # no-cache, como el resto de páginas: el HTML enlaza el CSS compilado, cuyo nombre cambia en cada
+    # despliegue; guardado 5 minutos en el navegador, tras desplegar apuntaba a un CSS que ya no existe y
+    # la página salía sin estilos. La caché del servidor (cache.py) ya hace barata cada revalidación
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
 
 # Las páginas por caso se retiraron (solo tenemos los titulares: eran páginas casi vacías). Sus

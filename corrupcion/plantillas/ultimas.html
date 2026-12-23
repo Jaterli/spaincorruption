@@ -20,18 +20,21 @@
 {% endblock %}
 
 {% block contenido %}
-<main class="max-w-[820px]">
-  <h1 class="mb-1 text-[28px] font-bold tracking-tight">Últimas noticias de corrupción</h1>
-  <p class="mb-3 text-texto-2">Los casos de corrupción que ha publicado la prensa española en los últimos 7 días, resumidos con nuestras palabras y con enlace a la noticia de cada medio. Se actualiza cada 15 minutos{% if actualizado %}; la noticia más reciente es del {{ actualizado|fecha_larga }}{% endif %}.</p>
+<main>
+  {# Como el resto de páginas: el texto de cabecera con ancho de lectura; tarjetas y listas, a todo el ancho del menú #}
+  <header class="mb-5 max-w-[820px]">
+  <h1 class="mb-2 text-[28px] font-bold tracking-tight">Últimas noticias de corrupción</h1>
+  <p class="text-texto-2">Los casos de corrupción que ha publicado la prensa española en los últimos 7 días, resumidos con nuestras palabras y con enlace a la noticia de cada medio. Se actualiza cada 15 minutos{% if actualizado %}; la noticia más reciente es del {{ actualizado|fecha_larga }}{% endif %}.</p>
+  </header>
 
-  <nav class="my-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm" aria-label="Orden">
+  <nav class="mb-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm" aria-label="Orden">
     <span class="text-texto-2">Ordenar por:</span>
     <a href="./" {% if orden == "recientes" %}aria-current="page" class="font-semibold no-underline"{% endif %}>Más recientes</a>
     <a href="?orden=difundidos" {% if orden == "difundidos" %}aria-current="page" class="font-semibold no-underline"{% endif %}>Más difundidos</a>
     <a href="feed.xml" class="ml-auto text-texto-2">Suscribirse (RSS)</a>
   </nav>
 
-  <p class="mb-5 border-l-[3px] border-eje pl-3 text-[13px] text-texto-2">
+  <p class="mb-5 max-w-[820px] border-l-[3px] border-eje pl-3 text-[13px] text-texto-2">
     Los resúmenes los redacta automáticamente una IA a partir de los titulares de los medios citados, y pueden contener errores: la información original es la de cada medio. La fase y los partidos implicados salen de los titulares. Aparecer en una noticia no implica culpabilidad; rige la presunción de inocencia.
   </p>
 
