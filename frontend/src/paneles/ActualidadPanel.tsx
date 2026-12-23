@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { CajaCargando } from "../components/Panel";
 import { api } from "../lib/api";
+import { useRefresco } from "../lib/useRefresco";
 import { colorPartido } from "../lib/partidos";
 import { TarjetaNota, type NotaOficial } from "../tribunales/TribunalesApp";
 
@@ -19,6 +20,8 @@ interface Caso {
 const ALTO = 300;
 const ULTIMAS = 20;
 const NOTAS = 10;
+/** Con la portada abierta, las dos listas se recargan cada hora (los datos cambian cada 15 minutos) */
+const REFRESCO = 60 * 60 * 1000;
 
 const PESTANAS = [
   { id: "ultimas", titulo: "Últimas noticias", corto: "Últimas noticias", enlace: "/ultimas-noticias/", nota: null },
@@ -84,9 +87,8 @@ export function ActualidadPanel() {
 
 function ListaUltimas() {
   const [casos, setCasos] = useState<Caso[] | null>(null);
-  useEffect(() => {
-    api<Caso[]>("ultimas", { limite: ULTIMAS }).then(setCasos).catch(() => setCasos([]));
-  }, []);
+  // Si ya había casos y falla una recarga, se conservan
+  useRefresco(() => { api<Caso[]>("ultimas", { limite: ULTIMAS }).then(setCasos).catch(() => setCasos((c) => c ?? [])); }, REFRESCO);
   if (!casos) return <CajaCargando alto={ALTO - 16} className="mt-2" />;
   if (!casos.length) return <p className="py-3 text-[13px] text-texto-2">No hay casos de corrupción en los últimos días.</p>;
   return (
@@ -112,9 +114,9 @@ function ListaUltimas() {
 
 function ListaTribunales() {
   const [notas, setNotas] = useState<NotaOficial[] | null>(null);
-  useEffect(() => {
-    api<{ notas: NotaOficial[] }>("tribunales", { limite: NOTAS }).then((r) => setNotas(r.notas)).catch(() => setNotas([]));
-  }, []);
+  useRefresco(() => {
+    api<{ notas: NotaOficial[] }>("tribunales", { limite: NOTAS }).then((r) => setNotas(r.notas)).catch(() => setNotas((n) => n ?? []));
+  }, REFRESCO);
   if (!notas) return <CajaCargando alto={ALTO - 16} className="mt-2" />;
   if (!notas.length) return <p className="py-3 text-[13px] text-texto-2">Todavía no hay noticias judiciales de corrupción.</p>;
   return <>{notas.map((n) => <TarjetaNota key={n.id} n={n} breve />)}</>;

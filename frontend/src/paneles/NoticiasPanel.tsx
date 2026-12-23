@@ -12,7 +12,9 @@ type Orden = keyof typeof TITULOS;
 
 /** Los filtros del panel se recuerdan en el navegador (no el periodo: es una selección puntual
  *  desde el gráfico). Valores fuera de las opciones se descartan */
-const CLAVE_FILTROS = "noticias-filtros-v1";
+// Se cambia la clave al cambiar un valor por defecto: con la anterior, quien ya había entrado
+// conservaría el antiguo guardado sin haberlo elegido. v2: orden «Más recientes»; v3: gravedad desde 1
+const CLAVE_FILTROS = "noticias-filtros-v3";
 const GRAVEDADES = ["1", "5", "8", "9"];
 interface Filtros { gravedad: string; orden: Orden; texto: string }
 
@@ -22,8 +24,8 @@ interface Props { periodo: string | null; onQuitarPeriodo: () => void }
 export const NoticiasPanel = forwardRef<HTMLHeadingElement, Props>(function NoticiasPanel({ periodo, onQuitarPeriodo }, refTitulo) {
   // Valores por defecto en el primer render (igual que el HTML prerenderizado); los guardados se
   // recuperan justo después, y hasta entonces no se piden noticias (listo)
-  const [minGravedad, setMinGravedad] = useState("8");
-  const [orden, setOrden] = useState<Orden>("graves");
+  const [minGravedad, setMinGravedad] = useState("1");
+  const [orden, setOrden] = useState<Orden>("recientes");
   const [texto, setTexto] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [listo, setListo] = useState(false);

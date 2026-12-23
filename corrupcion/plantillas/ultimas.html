@@ -24,7 +24,7 @@
   {# Como el resto de páginas: el texto de cabecera con ancho de lectura; tarjetas y listas, a todo el ancho del menú #}
   <header class="mb-5 max-w-[820px]">
   <h1 class="mb-2 text-[28px] font-bold tracking-tight">Últimas noticias de corrupción</h1>
-  <p class="text-texto-2">Los casos de corrupción que ha publicado la prensa española en los últimos 7 días, resumidos con nuestras palabras y con enlace a la noticia de cada medio. Se actualiza cada 15 minutos{% if actualizado %}; la noticia más reciente es del {{ actualizado|fecha_larga }}{% endif %}.</p>
+  <p class="text-texto-2">Los casos de corrupción que ha publicado la prensa española en los últimos 7 días, resumidos con nuestras palabras y con enlace a la noticia de cada medio. Los casos se actualizan cada 15 minutos y esta página se recarga sola cada hora{% if actualizado %}; la noticia más reciente es del {{ actualizado|fecha_larga }}{% endif %}.</p>
   </header>
 
   <nav class="mb-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm" aria-label="Orden">
@@ -68,4 +68,14 @@
     {% endfor %}
   </ol>
 </main>
+<script>
+  // Con la página abierta, se recarga cada hora; si estaba en segundo plano, al volver cuando ya ha
+  // pasado la hora (sin recargar pestañas ocultas). Los datos cambian cada 15 minutos en el servidor
+  (() => {
+    const HORA = 60 * 60 * 1000, inicio = Date.now();
+    const quizas = () => { if (document.visibilityState === "visible" && Date.now() - inicio >= HORA) location.reload(); };
+    setInterval(quizas, 60 * 1000);
+    document.addEventListener("visibilitychange", quizas);
+  })();
+</script>
 {% endblock %}
