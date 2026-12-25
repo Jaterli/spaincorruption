@@ -50,9 +50,15 @@ def ultimas(casos, orden, sitio):
         "itemListElement": [{"@type": "ListItem", "position": i, "name": c["resumen"], "url": sitio + c["url"]}
                             for i, c in enumerate(casos[:30], 1)],
     }
+    # Migas de pan «Inicio › Últimas noticias», como las páginas de Vite (src/seo.ts)
+    migas = {
+        "@context": "https://schema.org", "@type": "BreadcrumbList",
+        "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Inicio", "item": f"{sitio}/"},
+                            {"@type": "ListItem", "position": 2, "name": "Últimas noticias", "item": url}],
+    }
     return entorno.get_template("ultimas.html").render(
         casos=casos, orden=orden, url=url, sitio=sitio, nombre=NOMBRE, estilos=_recursos(), seccion="/ultimas-noticias/",
-        jsonld=json.dumps(jsonld, ensure_ascii=False).replace("</", "<\\/"),
+        jsonld=[json.dumps(d, ensure_ascii=False).replace("</", "<\\/") for d in (jsonld, migas)],
         actualizado=max((c["ultima"] for c in casos), default=None),
     )
 

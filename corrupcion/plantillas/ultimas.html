@@ -11,12 +11,14 @@
 <meta property="og:title" content="Últimas noticias de corrupción en España">
 <meta property="og:description" content="Los casos de corrupción de la última semana en la prensa española, resumidos y con los medios que los publicaron.">
 <meta property="og:url" content="{{ url }}">
-<meta property="og:image" content="{{ sitio }}/og.png">
+<meta property="og:image" content="{{ sitio }}/og/ultimas.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Últimas noticias de corrupción en España">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="{{ sitio }}/og.png">
-<script type="application/ld+json">{{ jsonld|safe }}</script>
+<meta name="twitter:image" content="{{ sitio }}/og/ultimas.jpg">
+{% for d in jsonld %}<script type="application/ld+json">{{ d|safe }}</script>
+{% endfor %}
 {% endblock %}
 
 {% block contenido %}

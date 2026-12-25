@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import { AUTOR, META, NOMBRE, SITIO, jsonLdPortada, type PaginaSeo } from "./src/seo";
+import { AUTOR, META, NOMBRE, SITIO, jsonLdPagina, type PaginaSeo } from "./src/seo";
 
 const aqui = fileURLToPath(new URL(".", import.meta.url));
 
@@ -23,7 +23,7 @@ function seo(): Plugin {
       const pagina = paginaDe(ctx.filename);
       const m = META[pagina];
       const url = SITIO + m.ruta;
-      const imagen = `${SITIO}/og.png`;
+      const imagen = SITIO + m.imagen;
       const etiquetas = [
         `<title>${esc(m.titulo)}</title>`,
         `<meta name="description" content="${esc(m.descripcion)}">`,
@@ -43,14 +43,12 @@ function seo(): Plugin {
         `<meta property="og:image" content="${imagen}">`,
         `<meta property="og:image:width" content="1200">`,
         `<meta property="og:image:height" content="630">`,
-        `<meta property="og:image:alt" content="${esc(NOMBRE)}: la corrupción en la prensa española desde 2019">`,
+        `<meta property="og:image:alt" content="${esc(m.titulo)}">`,
         `<meta name="twitter:card" content="summary_large_image">`,
         `<meta name="twitter:title" content="${esc(m.titulo)}">`,
         `<meta name="twitter:description" content="${esc(m.descripcion)}">`,
         `<meta name="twitter:image" content="${imagen}">`,
-        ...(pagina === "index"
-          ? jsonLdPortada().map((d) => `<script type="application/ld+json">${JSON.stringify(d).replace(/</g, "\\u003c")}</script>`)
-          : []),
+        ...jsonLdPagina(pagina).map((d) => `<script type="application/ld+json">${JSON.stringify(d).replace(/</g, "\\u003c")}</script>`),
       ];
       return html.replace("<!--SEO-->", etiquetas.join("\n"));
     },
