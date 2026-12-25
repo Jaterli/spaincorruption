@@ -42,6 +42,7 @@ export function Hero({ estado }: { estado: Estado | null }) {
           <p className="mb-5 text-[15px]/relaxed text-[#c9d5e6] sm:text-[16px]/relaxed">
             Casos y su gravedad, partidos implicados, enfoque de cada medio y comparación con los datos del CGPJ.
           </p>
+          <ResumenDia />
           <div className="flex flex-wrap gap-3">
             <a href="#titulo-datos" className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#0d1828] no-underline transition-colors hover:bg-[#dfe8f5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
               Ver el índice
@@ -98,5 +99,21 @@ function TarjetaIndice() {
         <circle cx={W} cy={y(vals[vals.length - 1])} r={3.5} fill="#8ec5ff" stroke="#0d1828" strokeWidth={2} />
       </svg>
     </a>
+  );
+}
+
+declare global { interface Window { __RESUMEN_DIA__?: string } }
+
+/**
+ * Las cifras del día en una frase («En noviembre de 2026, el índice… fue de 123…»), para que estén
+ * en el HTML que leen los buscadores y las vistas previas, sin esperar a JavaScript. La escribe el
+ * servidor al enviar la portada (corrupcion/portada.py), dentro de este <p data-resumen-dia>, y la
+ * deja también en window.__RESUMEN_DIA__: así el primer dibujado de React da el mismo texto y no
+ * hay desajuste al hidratar. Al compilar (y en `npm run dev`) no hay frase y el párrafo queda oculto.
+ */
+function ResumenDia() {
+  const [texto] = useState(() => (typeof window === "undefined" ? "" : window.__RESUMEN_DIA__ ?? ""));
+  return (
+    <p data-resumen-dia="1" className="-mt-2 mb-5 text-[14px]/relaxed font-medium text-white empty:hidden">{texto}</p>
   );
 }

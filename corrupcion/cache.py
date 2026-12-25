@@ -24,9 +24,9 @@ from .db import conexion, guardar_meta, leer_meta
 VERSION_SEGUNDOS = 5
 MAX_ENTRADAS = 1000
 # Qué se guarda: la API (menos /api/estado, que es barata y cambia durante una actualización),
-# la sección de últimas noticias, su feed y el sitemap
+# la portada (con las cifras del día), la sección de últimas noticias, su feed y el sitemap
 PREFIJOS = ("/api/",)
-RUTAS = ("/ultimas-noticias/", "/ultimas-noticias/feed.xml", "/sitemap.xml")
+RUTAS = ("/", "/ultimas-noticias/", "/ultimas-noticias/feed.xml", "/sitemap.xml")
 EXCLUIDAS = ("/api/estado",)
 
 _version = {"valor": None, "leida": 0.0}

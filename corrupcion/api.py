@@ -5,7 +5,7 @@ from fastapi import FastAPI, Query, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import acusaciones, actualizacion, cache as cache_datos, config, indice, oficiales, ultimas
+from . import acusaciones, actualizacion, cache as cache_datos, config, indice, oficiales, portada, ultimas
 from . import paginas
 from .config import RAIZ
 from .db import cerrar, conexion, leer_meta
@@ -304,6 +304,14 @@ def sitemap():
         for ruta, fecha, freq, prio in entradas)
     xml = f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>'
     return Response(xml, media_type="application/xml", headers={"Cache-Control": "public, max-age=3600"})
+
+
+# La portada, con las cifras del día en el HTML para buscadores y redes (portada.py). Va antes que
+# los ficheros estáticos para tener prioridad sobre su index.html
+@app.get("/", include_in_schema=False, response_class=HTMLResponse)
+def pagina_portada():
+    with conexion() as con:
+        return HTMLResponse(portada.html_portada(con, WEB / "index.html"))
 
 
 # html=True: sirve index.html en "/" y atiende también HEAD (monitores, buscadores, curl -I)

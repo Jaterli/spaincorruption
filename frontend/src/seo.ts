@@ -10,35 +10,37 @@ export type PaginaSeo = "index" | "tribunales" | "partidos" | "medios" | "metodo
 
 interface Meta { titulo: string; descripcion: string; ruta: string }
 
+// Títulos de 60 caracteres como mucho y descripciones de 155: Google corta lo que pasa de ahí.
+// Sin el sufijo « · Índice de corrupción en España» (33 caracteres): el nombre va en los datos estructurados
 export const META: Record<PaginaSeo, Meta> = {
   index: {
-    titulo: "Índice de corrupción en España: casos, partidos y medios desde 2019",
-    descripcion: "Cuánta corrupción publica la prensa española cada mes: índice histórico desde 2019, gravedad de los casos, partidos implicados, enfoque de cada medio y comparación con los datos del CGPJ. Se actualiza cada día.",
+    titulo: "Índice de corrupción en España: casos y partidos desde 2019",
+    descripcion: "Cuánta corrupción publica la prensa española cada mes desde 2019: índice, casos y su gravedad, partidos implicados, enfoque de cada medio y datos del CGPJ.",
     ruta: "/",
   },
   partidos: {
-    titulo: `Partidos implicados en casos de corrupción · ${NOMBRE}`,
-    descripcion: "Qué partidos aparecen implicados en los casos de corrupción de la prensa española desde 2019: evolución mes a mes, fase judicial de sus casos (investigación, juicio, condena), casos con cada Gobierno y acusaciones recibidas.",
+    titulo: "Partidos implicados en casos de corrupción en España",
+    descripcion: "Qué partidos aparecen implicados en casos de corrupción desde 2019: evolución mensual, fase judicial, casos con cada Gobierno y acusaciones recibidas.",
     ruta: "/partidos/",
   },
   medios: {
-    titulo: `Cómo cuenta la corrupción cada medio · ${NOMBRE}`,
-    descripcion: "Qué medios españoles cargan sus noticias de corrupción sobre el PP o sobre el PSOE, qué parte son hechos, acusaciones u opinión, qué grandes casos cubren y la ficha de cada medio desde 2019.",
+    titulo: "Cómo cuenta la corrupción cada medio español",
+    descripcion: "Qué medios españoles cargan sus noticias de corrupción sobre el PP o el PSOE, qué parte son hechos u opinión y la ficha de cada medio, desde 2019.",
     ruta: "/medios/",
   },
   tribunales: {
-    titulo: `Lo que dicen los tribunales sobre la corrupción · ${NOMBRE}`,
-    descripcion: "Sentencias, imputaciones, juicios y archivos de casos de corrupción comunicados por los tribunales (CGPJ), con enlace a la noticia oficial y a cómo lo contó la prensa.",
+    titulo: "Lo que dicen los tribunales sobre la corrupción",
+    descripcion: "Sentencias, imputaciones y juicios por corrupción comunicados por los tribunales (CGPJ), con enlace a la noticia oficial y a cómo la contó la prensa.",
     ruta: "/tribunales/",
   },
   metodologia: {
-    titulo: `Metodología · ${NOMBRE}`,
-    descripcion: "Cómo se calcula el Índice de corrupción en España: fuentes (GDELT, RSS), filtro, clasificación con IA y su precisión, gravedad por fase judicial, comparación con los datos del CGPJ, limitaciones y datos abiertos en JSON.",
+    titulo: "Metodología del Índice de corrupción en España",
+    descripcion: "Cómo se calcula el Índice de corrupción en España: fuentes, clasificación con IA y su precisión, gravedad judicial, datos oficiales y datos abiertos.",
     ruta: "/metodologia/",
   },
   acusaciones: {
-    titulo: `Quién acusa a quién de corrupción · ${NOMBRE}`,
-    descripcion: "Las acusaciones de corrupción entre partidos en la prensa española desde 2019: quién acusa, a qué partido, cuánto y cuándo. Matriz por partido de origen y destino, evolución mensual y principales acusadores.",
+    titulo: "Quién acusa a quién de corrupción en España",
+    descripcion: "Las acusaciones de corrupción entre partidos en la prensa española desde 2019: quién acusa a quién, cuánto, cuándo y los principales acusadores.",
     ruta: "/acusaciones/",
   },
   "aviso-legal": {
